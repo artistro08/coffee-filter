@@ -462,6 +462,7 @@ mod tests {
             let format = if is_hosts(&text) { FilterFormat::Hosts } else { FilterFormat::Standard };
             set.add_filter_list(text, ParseOptions { format, ..Default::default() });
         }
+        set.add_filter_list(ALWAYS_ALLOWED.into(), ParseOptions::default());
         let every_copy = Engine::new_with_filter_set(set).serialize().len();
         let engine     = engine_from(lists());
         assert!(engine.serialize().len() < every_copy, "repeats are left out");
