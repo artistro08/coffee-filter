@@ -260,8 +260,9 @@ fn engine_key(config: &Config) -> String {
         .collect::<Vec<_>>()
         .join("\n")
         // Bump when the way lists are compiled changes, so old engine.dat files are rebuilt
-        // (6: $jsonprune rules are kept in engine.prune; 7: rules repeated across lists are left out)
-        + "\nformat:7"
+        // (6: $jsonprune rules are kept in engine.prune; 7: rules repeated across lists are left out;
+        // 8: ALWAYS_ALLOWED; 9: all of TikTok's service addresses)
+        + "\nformat:9"
 }
 
 /// The saved engine, its rule count, and its `$jsonprune` lines, if they were built from
@@ -306,11 +307,20 @@ pub fn engine_from(lists: Vec<(String, bool)>) -> Engine {
         set.add_filter_list(unique, ParseOptions { format, permissions, ..Default::default() });
     }
 
+    // Sites That Break Without These
+    set.add_filter_list(ALWAYS_ALLOWED.into(), ParseOptions::default());
+
     // The originals aren't needed for compiling, which is when memory peaks
     drop(seen);
     drop(lists);
     Engine::new_with_filter_set(set)
 }
+
+/// Allowed whatever the lists say. TikTok's own service addresses (its security check `mssdk`,
+/// its activity reports `mcs`, its health reports `mon16-...`) are blocked by AdGuard's Spyware
+/// and DNS filters and EasyPrivacy. Without them TikTok refuses profiles ("Something went
+/// wrong") and treats the browser as a bot, quietly dropping its likes. Only on TikTok itself.
+const ALWAYS_ALLOWED: &str = "@@||tiktokw.us^$domain=tiktok.com\n@@||tiktokv.us^$domain=tiktok.com";
 
 /// Whether a list is a hosts file (`0.0.0.0 domain`), from its first rule.
 fn is_hosts(text: &str) -> bool {
@@ -501,6 +511,16 @@ mod tests {
         let mut engine   = Engine::default();
         engine.deserialize(&saved).expect("a big saved engine loads");
         assert!(engine.check_network_request(&AdRequest::new("https://s1099999.example.com/", "https://site.com", "script", "GET").unwrap()).should_block());
+    }
+
+    #[test]
+    fn tiktoks_service_addresses_are_allowed_on_tiktok_whatever_the_lists_say() {
+        let engine = engine_from(vec![("||mssdk.tiktokw.us^\n||tiktokw.us^\n||tiktokv.us^".into(), false), ("0.0.0.0 mcs.tiktokw.us".into(), false)]);
+        let check  = |u: &str, page: &str| engine.check_network_request(&AdRequest::new(u, page, "xmlhttprequest", "POST").unwrap()).should_block();
+        assert!(!check("https://mssdk.tiktokw.us/web/common", "https://www.tiktok.com/"));
+        assert!(!check("https://mcs.tiktokw.us/v1/list", "https://www.tiktok.com/"));
+        assert!(!check("https://mon16-normal-useast5.tiktokv.us/monitor_browser/collect/batch/", "https://www.tiktok.com/"));
+        assert!(check("https://mcs.tiktokw.us/v1/list", "https://example.com/"), "only on TikTok itself");
     }
 
     #[test]
