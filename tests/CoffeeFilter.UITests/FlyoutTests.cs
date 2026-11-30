@@ -130,7 +130,7 @@ public sealed class FlyoutTests(AppFixture app)
         Retry.WhileFalse(() => update.IsEnabled, TimeSpan.FromSeconds(10));
         update.Patterns.Invoke.Pattern.Invoke();
         var message = Retry.WhileNull(() => flyout.FindFirstDescendant(c => c.ByName("Lists are up to date.")), TimeSpan.FromSeconds(120), TimeSpan.FromMilliseconds(200)).Result;
-        Assert.True(message is not null, FindFlyout() is null ? "the flyout closed during the update (something else took focus)" : "the message didn't show");
+        Assert.True(message is not null, FindFlyout() is null ? $"the flyout closed during the update; in front now: {ForegroundWindow()}" : "the message didn't show");
         Assert.True(Retry.WhileNotNull(() => flyout.FindFirstDescendant(c => c.ByName("Lists are up to date.")), TimeSpan.FromSeconds(8)).Success, "the message didn't go away");
         Assert.NotNull(FindFlyout());
 
@@ -292,4 +292,20 @@ public sealed class FlyoutTests(AppFixture app)
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetWindowText(nint window, System.Text.StringBuilder text, int length);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+
+    private static string ForegroundWindow()
+    {
+        var window = GetForegroundWindow();
+        var title  = new System.Text.StringBuilder(256);
+        GetWindowText(window, title, title.Capacity);
+        GetWindowThreadProcessId(window, out var id);
+        var name = System.Diagnostics.Process.GetProcessById((int)id).ProcessName;
+        return $"\"{title}\" ({name})";
+    }
 }
