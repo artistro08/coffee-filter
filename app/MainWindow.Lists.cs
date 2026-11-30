@@ -226,6 +226,7 @@ public sealed partial class MainWindow
         {
             return;
         }
+        ShowSection(FiltersItem);
         await Busy.RunAsync(AddScriptButton, AddScriptRing, () => _app.RunAsync("add_userscript", new JsonObject { ["url"] = url.Text }, lists: true));
     }
 }

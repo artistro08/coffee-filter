@@ -29,16 +29,14 @@ public sealed partial class MainWindow
     {
         if (_shortcutRows.Count == 0)
         {
-            var items = new List<object>();
             foreach (var action in Shortcuts.All)
             {
                 var control = new ShortcutControl();
                 var card    = Row(new SettingsCard { Header = Shortcuts.NameFor(action), Content = control });
                 WireShortcut(control, action);
                 _shortcutRows[action] = (card, control);
-                items.Add(card);
+                ShortcutsPage.Children.Add(card);
             }
-            ReplaceItems(ShortcutsCard, items);
         }
 
         foreach (var (action, (card, control)) in _shortcutRows)

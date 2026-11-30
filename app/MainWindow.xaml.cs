@@ -14,7 +14,7 @@ namespace CoffeeFilter;
 /// App.Last and sends commands through App, so it can be destroyed on close and recreated.
 ///
 /// Split by section: this file has the window itself and what every section shares;
-/// MainWindow.Pages.cs the sub-pages (Ad blocking's live log, Connection problems),
+/// MainWindow.Pages.cs the sidebar and sub-pages (Ad blocking's live log, Connection problems),
 /// MainWindow.Exclusions.cs excluded sites and apps, MainWindow.Lists.cs filter lists and
 /// userscripts, and MainWindow.Shortcuts.cs the shortcut pickers.
 /// </summary>
@@ -34,29 +34,39 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+
+        // The stock title bar stretches its sidebar button to 44; 40 makes it square
+        AppTitleBar.Loaded += (_, _) =>
+        {
+            if (FindChild(AppTitleBar, "PART_PaneToggleButton") is FrameworkElement toggle)
+            {
+                toggle.Height = 40;
+            }
+        };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "coffee.ico"));
 
-        // The size you last left it at, else 640 x 900. Sizes are saved scale-independent and
+        // The size you last left it at, else 900 x 900. Sizes are saved scale-independent and
         // applied in physical pixels for this display's scaling, kept on screen.
         var scale  = Scale();
         var work   = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var width  = _app.Settings.WindowWidth ?? 640;
+        var width  = _app.Settings.WindowWidth ?? 900;
         var height = _app.Settings.WindowHeight ?? 900;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(Math.Min((int)(width * scale), work.Width), Math.Min((int)(height * scale), work.Height)));
 
         // Minimum size keeps every card on one row: its text, then its switch or button
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth  = (int)(592 * scale);
+            presenter.PreferredMinimumWidth  = (int)(640 * scale);
             presenter.PreferredMinimumHeight = (int)(520 * scale);
         }
         AnimatePage(MainContent, from: -48);
         AnimatePage(LogView, from: 48);
         AnimatePage(ProblemsView, from: 48);
-        ShowMain();
+        ShowSection(GeneralItem);
 
         // Cards keep one row at every width
-        foreach (var expander in new[] { UserscriptsCard, ExclusionsCard, ExcludedAppsCard, ShortcutsCard, AboutCard })
+        foreach (var expander in new[] { UserscriptsCard, ExclusionsCard, ExcludedAppsCard, AboutCard })
         {
             OneRow(expander);
         }
@@ -228,6 +238,23 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void OneRowWhenShown(FrameworkElement page) =>
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => DisableWrap(page));
+
+    private static DependencyObject? FindChild(DependencyObject node, string name)
+    {
+        if (node is FrameworkElement element && element.Name == name)
+        {
+            return node;
+        }
+        var count = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+        {
+            if (FindChild(VisualTreeHelper.GetChild(node, i), name) is { } found)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
 
     private static void DisableWrap(DependencyObject node)
     {
@@ -488,6 +515,4 @@ public sealed partial class MainWindow : Window
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CoffeeFilter");
         Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
     }
-
-    private void OnQuitClicked(object sender, RoutedEventArgs e) => _app.Quit();
 }

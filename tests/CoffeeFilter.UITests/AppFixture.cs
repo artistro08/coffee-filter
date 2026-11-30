@@ -163,12 +163,13 @@ public sealed class AppFixture : IDisposable
         ?? throw new InvalidOperationException($"No \"{name}\" button.");
 
     /// <summary>
-    /// Open a settings group (SettingsExpander) by its header.
+    /// Open a settings group (SettingsExpander) by its header. Sidebar items are skipped (the
+    /// General filter list group shares its name with the General section).
     /// </summary>
     public AutomationElement Expand(string name)
     {
         var expander = Retry.WhileNull(
-                () => Window.FindAllDescendants(c => c.ByName(name)).FirstOrDefault(e => e.Patterns.ExpandCollapse.IsSupported),
+                () => Window.FindAllDescendants(c => c.ByName(name)).FirstOrDefault(e => e.ControlType != ControlType.ListItem && e.Patterns.ExpandCollapse.IsSupported),
                 TimeSpan.FromSeconds(10)).Result
             ?? throw new InvalidOperationException($"No \"{name}\" group.");
         expander.Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
@@ -197,7 +198,7 @@ public sealed class AppFixture : IDisposable
     }
 
     /// <summary>
-    /// Back to the main page, whatever page is open.
+    /// Back to the General section, whatever page is open.
     /// </summary>
     public void GoHome()
     {
@@ -206,6 +207,18 @@ public sealed class AppFixture : IDisposable
         {
             back.Patterns.Invoke.Pattern.Invoke();
             Thread.Sleep(500);
+        }
+        GoTo("General");
+    }
+
+    public void GoTo(string section)
+    {
+        var item = Retry.WhileNull(() => Window.FindFirstDescendant(c => c.ByName(section).And(c.ByControlType(ControlType.ListItem))), TimeSpan.FromSeconds(10)).Result
+            ?? throw new InvalidOperationException($"No \"{section}\" in the sidebar.");
+        if (!item.Patterns.SelectionItem.Pattern.IsSelected.Value)
+        {
+            item.Patterns.SelectionItem.Pattern.Select();
+            Thread.Sleep(400);
         }
     }
 

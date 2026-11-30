@@ -16,17 +16,76 @@ public sealed class WindowTests(AppFixture app)
     // =========================================================================
 
     [Fact]
-    public void MainPageShowsEverySection()
+    public void SidebarShowsEverySection()
+    {
+        var sections = new (string Section, string[] Shown, string Hidden)[]
+        {
+            ("General", ["Protection", "Ad blocking", "Certificate", "Connection problems", "Exclusions", "Excluded sites", "Excluded apps", "App", "Show tray icon", "Use tray flyout", "Show window at launch", "Start with Windows", "Detailed logs"], "Update lists"),
+            ("Filters", ["Filter lists", "Update lists", "Add a filter list", "Userscripts", "Add a userscript"], "Protection"),
+            ("Shortcuts", ["Work anywhere in Windows, even with this window closed.", "Open the tray flyout"], "Protection"),
+            ("About", ["Built with"], "Protection"),
+        };
+        try
+        {
+            foreach (var (section, shown, hidden) in sections)
+            {
+                app.GoTo(section);
+                foreach (var name in shown)
+                {
+                    Assert.NotNull(app.Find(name));
+                }
+
+                Assert.True(Retry.WhileNotNull(() => app.Window.FindFirstDescendant(c => c.ByName(hidden).And(c.ByControlType(ControlType.Text))), TimeSpan.FromSeconds(3)).Success, $"\"{hidden}\" still shows in {section}");
+            }
+
+            // Quit sits in the sidebar (not pressed: that would end the run)
+            Assert.NotNull(app.Window.FindFirstDescendant(c => c.ByName("Quit").And(c.ByControlType(ControlType.ListItem))));
+        }
+        finally
+        {
+            app.GoHome();
+        }
+    }
+
+    [Fact]
+    public void SidebarButtonSitsInTheTitleBarAndOpensTheSidebar()
     {
         app.GoHome();
-        foreach (var section in new[] { "Protection", "Filter lists", "Userscripts", "Exclusions", "Shortcuts", "App", "About" })
+
+        var buttons = app.Window.FindAllDescendants(c => c.ByAutomationId("PART_PaneToggleButton")).Where(b => !b.IsOffscreen).ToList();
+        Assert.Single(buttons);
+        var button = buttons[0];
+        var window = app.Window.BoundingRectangle;
+        Assert.True(button.BoundingRectangle.Top - window.Top < 48, $"the sidebar button isn't in the title bar ({button.BoundingRectangle})");
+
+        var size  = button.BoundingRectangle;
+        var first = app.Window.FindFirstDescendant(c => c.ByName("General").And(c.ByControlType(ControlType.ListItem)))?.BoundingRectangle
+            ?? throw new InvalidOperationException("No General in the sidebar.");
+        var close = app.Window.FindFirstDescendant(c => c.ByAutomationId("Close").And(c.ByControlType(ControlType.Button)))?.BoundingRectangle
+            ?? throw new InvalidOperationException("No Close button.");
+        // (Width only with the sidebar showing icons alone; with names showing, its items are wider)
+        // (Up to 2 off: the sidebar sits 1 left, which looks lined up on screen though UI Automation reports it 2 off)
+        Assert.True(Math.Abs(size.Left - first.Left) <= 2, $"the sidebar button ({size}) isn't over the sidebar's items ({first})");
+        Assert.True(first.Width > 100 || Math.Abs(size.Width - first.Width) <= 1, $"the sidebar button ({size}) isn't as wide as the sidebar's items ({first})");
+        Assert.True(Math.Abs(size.Width - size.Height) <= 1, $"the sidebar button isn't square ({size})");
+        Assert.True(close.Height > size.Height && close.Height - size.Height <= 8, $"the window buttons ({close}) aren't the title bar's height around the sidebar button ({size})");
+
+        bool NamesShown() => app.Window.FindFirstDescendant(c => c.ByName("General").And(c.ByControlType(ControlType.ListItem))) is { } item
+            && item.BoundingRectangle.Width > 100;
+        var before = NamesShown();
+        try
         {
-            Assert.NotNull(app.Find(section));
+            button.Patterns.Invoke.Pattern.Invoke();
+            Assert.True(Retry.WhileFalse(() => NamesShown() != before, TimeSpan.FromSeconds(3)).Success, "the sidebar didn't open or close");
         }
-        foreach (var card in new[] { "Ad blocking", "Certificate", "Connection problems", "Update lists", "Add a filter list", "Show tray icon", "Use tray flyout", "Show window at launch", "Start with Windows", "Detailed logs", "Quit Coffee Filter" })
+        finally
         {
-            Assert.NotNull(app.Find(card));
+            if (NamesShown() != before)
+            {
+                button.Patterns.Invoke.Pattern.Invoke();
+            }
         }
+        Assert.True(Retry.WhileFalse(() => NamesShown() == before, TimeSpan.FromSeconds(3)).Success, "the sidebar wasn't put back");
     }
 
     [Fact]
@@ -97,8 +156,9 @@ public sealed class WindowTests(AppFixture app)
         Thread.Sleep(800);
         try
         {
-            foreach (var (header, button) in new[] { ("Update lists", "Update now"), ("Add a filter list", "Add list"), ("Certificate", "Remove") })
+            foreach (var (section, header, button) in new[] { ("Filters", "Update lists", "Update now"), ("Filters", "Add a filter list", "Add list"), ("General", "Certificate", "Remove") })
             {
+                app.GoTo(section);
                 var text    = app.Window.FindAllDescendants(c => c.ByName(header)).First(e => e.ControlType == ControlType.Text);
                 var control = app.Window.FindAllDescendants(c => c.ByName(button).And(c.ByControlType(ControlType.Button))).FirstOrDefault()
                     ?? app.Window.FindAllDescendants(c => c.ByName("Install").Or(c.ByName("Renew")).And(c.ByControlType(ControlType.Button))).First();
@@ -115,20 +175,32 @@ public sealed class WindowTests(AppFixture app)
         finally
         {
             app.Window.Patterns.Transform.Pattern.Resize(before.Width, before.Height);
+            app.GoHome();
         }
     }
 
     [Fact]
     public void EveryButtonAndSwitchHasASpokenName()
     {
-        app.GoHome();
-        app.Expand("General");
-        app.Expand("Excluded apps");
-
-        var controls = app.Window.FindAllDescendants(c => c.ByControlType(ControlType.Button))
-            .Where(e => e.Properties.IsOffscreen.ValueOrDefault == false || e.Properties.ClassName.ValueOrDefault == "ToggleSwitch")
-            .ToList();
-        var unnamed = controls.Where(e => e.Properties.Name.IsSupported && string.IsNullOrWhiteSpace(e.Properties.Name.ValueOrDefault)).Select(e => e.Properties.ClassName.ValueOrDefault).ToList();
+        var unnamed = new List<string?>();
+        try
+        {
+            foreach (var (section, group) in new[] { ("General", "Excluded apps"), ("Filters", "General"), ("Shortcuts", null), ("About", null) })
+            {
+                app.GoTo(section);
+                if (group is not null)
+                {
+                    app.Expand(group);
+                }
+                var controls = app.Window.FindAllDescendants(c => c.ByControlType(ControlType.Button))
+                    .Where(e => e.Properties.IsOffscreen.ValueOrDefault == false || e.Properties.ClassName.ValueOrDefault == "ToggleSwitch");
+                unnamed.AddRange(controls.Where(e => e.Properties.Name.IsSupported && string.IsNullOrWhiteSpace(e.Properties.Name.ValueOrDefault)).Select(e => $"{section}: {e.Properties.ClassName.ValueOrDefault}"));
+            }
+        }
+        finally
+        {
+            app.GoHome();
+        }
         Assert.True(unnamed.Count == 0, $"controls a screen reader can't name: {string.Join(", ", unnamed)}");
         Assert.NotNull(app.FindButton("Add app"));
     }
@@ -145,10 +217,10 @@ public sealed class WindowTests(AppFixture app)
 
         Assert.NotNull(app.Find("Blocked requests show up here as they happen, newest first."));
         Assert.NotNull(app.FindButton("Clear"));
-        Assert.Null(app.Window.FindFirstDescendant(c => c.ByName("Filter lists")));
+        Assert.Null(app.Window.FindFirstDescendant(c => c.ByName("Protection")));
 
         app.GoHome();
-        Assert.NotNull(app.Find("Filter lists"));
+        Assert.NotNull(app.Find("Protection"));
     }
 
     [Fact]
@@ -174,6 +246,7 @@ public sealed class WindowTests(AppFixture app)
     public void FilterListGroupsShowTheirLists()
     {
         app.GoHome();
+        app.GoTo("Filters");
         var group = app.Expand("General");
         var lists = Retry.WhileEmpty(() => group.FindAllDescendants(c => c.ByControlType(ControlType.Button).And(c.ByClassName("ToggleSwitch"))), TimeSpan.FromSeconds(5)).Result ?? [];
         Assert.NotEmpty(lists);
@@ -183,6 +256,7 @@ public sealed class WindowTests(AppFixture app)
     public void TurningAListOnOrOffKeepsItsSwitchAndUpdatesTheCount()
     {
         app.GoHome();
+        app.GoTo("Filters");
         var group  = app.Expand("General");
         var toggle = Retry.WhileNull(() => group.FindFirstDescendant(c => c.ByControlType(ControlType.Button).And(c.ByClassName("ToggleSwitch"))), TimeSpan.FromSeconds(5)).Result
             ?? throw new InvalidOperationException("No list switch in General.");
@@ -192,7 +266,7 @@ public sealed class WindowTests(AppFixture app)
 
         // The group's "x of y on" text, read from the group as it is on screen now
         string? Count() => app.Window.FindAllDescendants(c => c.ByName("General"))
-            .FirstOrDefault(e => e.Patterns.ExpandCollapse.IsSupported)?
+            .FirstOrDefault(e => e.ControlType != ControlType.ListItem && e.Patterns.ExpandCollapse.IsSupported)?
             .FindAllDescendants(c => c.ByControlType(ControlType.Text))
             .Select(t => t.Name)
             .FirstOrDefault(n => n.Contains(" of ") && n.EndsWith(" on"));
@@ -247,9 +321,16 @@ public sealed class WindowTests(AppFixture app)
     [Fact]
     public void AboutNamesTheAuthor()
     {
-        app.GoHome();
-        app.Expand("Coffee Filter");
-        Assert.NotNull(app.Find("Built by Devin Green (Artistro08)"));
+        app.GoTo("About");
+        try
+        {
+            app.Expand("Coffee Filter");
+            Assert.NotNull(app.Find("Built by Devin Green (artistro08)"));
+        }
+        finally
+        {
+            app.GoHome();
+        }
     }
 
     // =========================================================================
@@ -415,6 +496,7 @@ public sealed class WindowTests(AppFixture app)
     public void AddUserscriptDialogOpensAndCancels()
     {
         app.GoHome();
+        app.GoTo("Filters");
         app.FindButton("Add userscript").Patterns.Invoke.Pattern.Invoke();
         try
         {

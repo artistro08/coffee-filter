@@ -122,6 +122,7 @@ public sealed partial class MainWindow
         }
 
         // Added by the core to its saved list, so a list this window hasn't loaded yet isn't lost
+        ShowSection(GeneralItem);
         ExclusionsCard.IsExpanded = true;
         await _app.RunAsync("add_exclusion", new JsonObject { ["host"] = host }, lists: true);
     }
@@ -225,7 +226,7 @@ public sealed partial class MainWindow
         {
             return;
         }
-        GoBack();
+        ShowSection(GeneralItem);
         ExcludedAppsCard.IsExpanded = true;
         ExcludedAppsCard.StartBringIntoView();
         await (store ? PickStoreAppAsync() : PickProgramAsync());

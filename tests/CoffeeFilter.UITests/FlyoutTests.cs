@@ -19,7 +19,7 @@ public sealed class FlyoutTests(AppFixture app)
     public void ShortcutsGroupListsEveryShortcut()
     {
         app.GoHome();
-        app.Expand("Keyboard shortcuts");
+        app.GoTo("Shortcuts");
         foreach (var (name, id) in new[] { ("Open the tray flyout", "OpenFlyout"), ("Turn ad blocking on or off", "ToggleBlocking"), ("Update filter lists", "UpdateLists"), ("Open Coffee Filter", "OpenApp") })
         {
             Assert.NotNull(app.Find(name));
@@ -32,7 +32,7 @@ public sealed class FlyoutTests(AppFixture app)
     public void ShortcutPickerOpensAndCancels()
     {
         app.GoHome();
-        app.Expand("Keyboard shortcuts");
+        app.GoTo("Shortcuts");
         Picker("UpdateLists").Patterns.Invoke.Pattern.Invoke();
         try
         {

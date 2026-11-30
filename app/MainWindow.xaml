@@ -24,259 +24,303 @@
         </Grid.Resources>
 
         <!-- Title Bar -->
-        <TitleBar x:Name="AppTitleBar" Title="Coffee Filter" BackRequested="OnBackRequested">
+        <TitleBar x:Name="AppTitleBar"
+                  Title="Coffee Filter"
+                  Margin="2,0,0,0"
+                  IsPaneToggleButtonVisible="True"
+                  BackRequested="OnBackRequested"
+                  PaneToggleRequested="OnPaneToggleRequested">
+            <TitleBar.Resources>
+                <x:Double x:Key="TitleBarCompactHeight">48</x:Double>
+            </TitleBar.Resources>
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/coffee.png" />
             </TitleBar.IconSource>
         </TitleBar>
 
-        <ScrollViewer x:Name="PageScroll" Grid.Row="1">
-            <StackPanel MaxWidth="1000" Padding="36,8,36,36" Spacing="4">
+        <NavigationView x:Name="Nav"
+                        Grid.Row="1"
+                        Margin="-1,0,0,0"
+                        PaneDisplayMode="Auto"
+                        CompactModeThresholdWidth="0"
+                        ExpandedModeThresholdWidth="860"
+                        OpenPaneLength="240"
+                        IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="False"
+                        IsTitleBarAutoPaddingEnabled="False"
+                        SelectionChanged="OnNavSelectionChanged"
+                        ItemInvoked="OnNavItemInvoked">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="GeneralItem" Content="General">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="FiltersItem" Content="Filters">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FD;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ShortcutsItem" Content="Shortcuts">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE765;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="AboutItem" Content="About">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE946;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
 
-                <!-- Page Title (a breadcrumb, like Windows Settings, so sub-pages lead back) -->
-                <BreadcrumbBar x:Name="Breadcrumb" Margin="0,0,0,8" ItemClicked="OnBreadcrumbClicked">
-                    <BreadcrumbBar.Resources>
-                        <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
-                        <x:Double x:Key="BreadcrumbBarChevronFontSize">14</x:Double>
-                        <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
-                    </BreadcrumbBar.Resources>
-                </BreadcrumbBar>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="QuitItem" Content="Quit" SelectsOnInvoked="False">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7E8;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
-                <!-- Messages -->
-                <InfoBar x:Name="Message" IsOpen="False" IsClosable="True" />
-                <StackPanel x:Name="Loading" Orientation="Horizontal" Spacing="12" Margin="0,16">
-                    <ProgressRing x:Name="LoadingRing" IsActive="True" Width="20" Height="20" />
-                    <TextBlock Text="Loading filter lists…" VerticalAlignment="Center" />
-                </StackPanel>
+            <ScrollViewer x:Name="PageScroll">
+                <StackPanel MaxWidth="1000" Padding="36,8,36,36" Spacing="4">
 
-                <StackPanel x:Name="MainContent" Spacing="4" Visibility="Collapsed">
+                    <!-- Page Title (a breadcrumb, like Windows Settings, so sub-pages lead back) -->
+                    <BreadcrumbBar x:Name="Breadcrumb" Margin="0,0,0,8" ItemClicked="OnBreadcrumbClicked">
+                        <BreadcrumbBar.Resources>
+                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
+                            <x:Double x:Key="BreadcrumbBarChevronFontSize">14</x:Double>
+                            <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
+                        </BreadcrumbBar.Resources>
+                    </BreadcrumbBar>
 
-                    <!-- Protection -->
-                    <TextBlock Text="Protection" Style="{StaticResource SectionHeader}" />
-                    <local:ClickCard x:Name="BlockingCard" Header="Ad blocking" IsClickEnabled="True" Click="OnBlockingCardClicked" Invoked="OnBlockingCardInvoked">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xEA18;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="BlockingSwitch" AutomationProperties.Name="Turn ad blocking on or off" Toggled="OnBlockingToggled" />
-                    </local:ClickCard>
-                    <toolkit:SettingsCard x:Name="CertCard" Header="Certificate">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xEB95;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <ProgressRing x:Name="CertRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
-                            <Button x:Name="CertButton" Click="OnCertClicked" />
-                        </StackPanel>
-                    </toolkit:SettingsCard>
-                    <local:ClickCard x:Name="ProblemsCard"
-                                     Header="Connection problems"
-                                     Description="No problems so far"
-                                     IsClickEnabled="True"
-                                     Click="OnProblemsCardClicked"
-                                     Invoked="OnProblemsCardInvoked">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE7BA;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                    </local:ClickCard>
-                    <!-- /Protection -->
-
-                    <!-- Filter Lists -->
-                    <TextBlock Text="Filter lists" Style="{StaticResource SectionHeader}" />
-                    <toolkit:SettingsCard Header="Update lists" Description="Download the newest version of every list that's turned on.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE72C;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <ProgressRing x:Name="UpdateRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
-                            <Button x:Name="UpdateButton" Content="Update now" Click="OnUpdateClicked" />
-                        </StackPanel>
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Add a filter list" Description="Any list in Adblock Plus or hosts file format.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE710;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <ProgressRing x:Name="AddListRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
-                            <Button x:Name="AddListButton" Content="Add list" Click="OnAddListClicked" />
-                        </StackPanel>
-                    </toolkit:SettingsCard>
-                    <StackPanel x:Name="ListGroups" Spacing="4" />
-                    <!-- /Filter Lists -->
-
-                    <!-- Userscripts -->
-                    <TextBlock Text="Userscripts" Style="{StaticResource SectionHeader}" />
-                    <toolkit:SettingsExpander x:Name="UserscriptsCard"
-                                              Header="Add a userscript"
-                                              Description="Add only user scripts that you trust.">
-                        <toolkit:SettingsExpander.HeaderIcon>
-                            <FontIcon Glyph="&#xE943;" />
-                        </toolkit:SettingsExpander.HeaderIcon>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <ProgressRing x:Name="AddScriptRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
-                            <Button x:Name="AddScriptButton" Content="Add userscript" Click="OnAddUserscriptClicked" />
-                        </StackPanel>
-                    </toolkit:SettingsExpander>
-                    <!-- /Userscripts -->
-
-                    <!-- Exclusions -->
-                    <TextBlock Text="Exclusions" Style="{StaticResource SectionHeader}" />
-                    <toolkit:SettingsExpander x:Name="ExclusionsCard"
-                                              Header="Excluded sites"
-                                              Description="These are never decrypted or filtered. Add any site that breaks.">
-                        <toolkit:SettingsExpander.HeaderIcon>
-                            <FontIcon Glyph="&#xE8D7;" />
-                        </toolkit:SettingsExpander.HeaderIcon>
-                        <Button Content="Add site" Click="OnAddExclusionClicked" />
-                    </toolkit:SettingsExpander>
-                    <toolkit:SettingsExpander x:Name="ExcludedAppsCard"
-                                              Header="Excluded apps"
-                                              Description="Apps whose connections are never decrypted or filtered. Add any app that breaks.">
-                        <toolkit:SettingsExpander.HeaderIcon>
-                            <FontIcon Glyph="&#xED35;" />
-                        </toolkit:SettingsExpander.HeaderIcon>
-                        <DropDownButton Content="Add app" AutomationProperties.Name="Add app">
-                            <DropDownButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                    <MenuFlyoutItem Text="Program (.exe)…" Click="OnAddProgramClicked">
-                                        <MenuFlyoutItem.Icon>
-                                            <FontIcon Glyph="&#xE7AC;" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Microsoft Store app…" Click="OnAddStoreAppClicked">
-                                        <MenuFlyoutItem.Icon>
-                                            <FontIcon Glyph="&#xE719;" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                </MenuFlyout>
-                            </DropDownButton.Flyout>
-                        </DropDownButton>
-                    </toolkit:SettingsExpander>
-                    <!-- /Exclusions -->
-
-                    <!-- Shortcuts -->
-                    <TextBlock Text="Shortcuts" Style="{StaticResource SectionHeader}" />
-                    <toolkit:SettingsExpander x:Name="ShortcutsCard"
-                                              Header="Keyboard shortcuts"
-                                              Description="Work anywhere in Windows, even with this window closed.">
-                        <toolkit:SettingsExpander.HeaderIcon>
-                            <FontIcon Glyph="&#xE765;" />
-                        </toolkit:SettingsExpander.HeaderIcon>
-                    </toolkit:SettingsExpander>
-                    <!-- /Shortcuts -->
-
-                    <!-- App -->
-                    <TextBlock Text="App" Style="{StaticResource SectionHeader}" />
-                    <toolkit:SettingsCard Header="Show tray icon"
-                                          Description="When the tray icon is hidden, open the app from the start menu to bring it back.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE7C4;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="TraySwitch" AutomationProperties.Name="Show tray icon" Toggled="OnTrayToggled" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Tray icon style"
-                                          Description="Outline matches the other icons in the tray. Solid stands out more.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE790;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ComboBox x:Name="TrayStyleBox" AutomationProperties.Name="Tray icon style" SelectionChanged="OnTrayStyleChanged">
-                            <ComboBoxItem Content="Outline" />
-                            <ComboBoxItem Content="Solid" />
-                        </ComboBox>
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Use tray flyout"
-                                          Description="Clicking the tray icon opens a quick panel. Turn it off to open this window instead and use less memory.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE8A0;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="FlyoutSwitch" AutomationProperties.Name="Use tray flyout" Toggled="OnFlyoutToggled" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Show window at launch"
-                                          Description="Opening Coffee Filter shows this window. Turn it off to start in the tray.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE8A7;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="LaunchSwitch" AutomationProperties.Name="Show window at launch" Toggled="OnLaunchToggled" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard x:Name="StartupCard"
-                                          Header="Start with Windows"
-                                          Description="Opens in the tray when you sign in, so ad blocking is on from the start.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE768;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="StartupSwitch" AutomationProperties.Name="Start with Windows" IsEnabled="False" Toggled="OnStartupToggled" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Detailed logs"
-                                          Description="Writes every connection and page to debug.log, to help track down problems. Addresses leave out anything after a ?. Turn it off when you're done.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE9D9;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <Button Content="Open folder" AutomationProperties.Name="Open log folder" Click="OnOpenLogFolderClicked" />
-                            <ToggleSwitch x:Name="DetailedLogSwitch" AutomationProperties.Name="Detailed logs" Toggled="OnDetailedLogToggled" />
-                        </StackPanel>
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Quit Coffee Filter">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE7E8;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <Button Content="Quit" Click="OnQuitClicked" />
-                    </toolkit:SettingsCard>
-                    <!-- /App -->
-
-                    <!-- About -->
-                    <TextBlock Text="About" Style="{StaticResource SectionHeader}" />
-                    <toolkit:SettingsExpander x:Name="AboutCard" Header="Coffee Filter">
-                        <toolkit:SettingsExpander.HeaderIcon>
-                            <ImageIcon Source="ms-appx:///Assets/coffee.png" />
-                        </toolkit:SettingsExpander.HeaderIcon>
-                        <toolkit:SettingsExpander.Items>
-                            <toolkit:SettingsCard Header="Built by Devin Green (Artistro08)">
-                                <HyperlinkButton NavigateUri="https://github.com/artistro08">
-                                    github.com/artistro08
-                                </HyperlinkButton>
-                            </toolkit:SettingsCard>
-                            <toolkit:SettingsCard Header="Built with"
-                                                  Description="hudsucker (HTTPS proxy), adblock-rust by Brave (filter engine), WinUI 3, and Windows Community Toolkit." />
-                            <toolkit:SettingsCard Header="Filter lists"
-                                                  Description="Lists come from their authors (EasyList, AdGuard, Zen, and others). Coffee Filter only downloads and applies them." />
-                        </toolkit:SettingsExpander.Items>
-                    </toolkit:SettingsExpander>
-                    <!-- /About -->
-
-                </StackPanel>
-
-                <!-- Ad Blocking Log (sub-page) -->
-                <StackPanel x:Name="LogView" Spacing="4" Visibility="Collapsed">
-                    <toolkit:SettingsCard x:Name="LogSummary" Header="Live log" Description="Blocked requests show up here as they happen, newest first.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE81C;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <Button Content="Clear" Click="OnClearLogClicked" />
-                    </toolkit:SettingsCard>
-                    <StackPanel x:Name="LogEntries" Spacing="4">
-                        <!-- New entries slide in at the top, older ones move down -->
-                        <StackPanel.ChildrenTransitions>
-                            <TransitionCollection>
-                                <AddDeleteThemeTransition />
-                            </TransitionCollection>
-                        </StackPanel.ChildrenTransitions>
+                    <!-- Messages -->
+                    <InfoBar x:Name="Message" IsOpen="False" IsClosable="True" />
+                    <StackPanel x:Name="Loading" Orientation="Horizontal" Spacing="12" Margin="0,16">
+                        <ProgressRing x:Name="LoadingRing" IsActive="True" Width="20" Height="20" />
+                        <TextBlock Text="Loading filter lists…" VerticalAlignment="Center" />
                     </StackPanel>
-                </StackPanel>
-                <!-- /Ad Blocking Log -->
 
-                <!-- Connection Problems (sub-page) -->
-                <StackPanel x:Name="ProblemsView" Spacing="4" Visibility="Collapsed">
-                    <toolkit:SettingsCard Header="Apps that couldn't connect"
-                                          Description="These refused Coffee Filter's certificate. Exclude one to let it connect again.">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE7BA;" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <Button Content="Clear" Click="OnClearProblemsClicked" />
-                    </toolkit:SettingsCard>
-                    <StackPanel x:Name="ProblemsList" Spacing="4" />
+                    <StackPanel x:Name="MainContent" Spacing="4" Visibility="Collapsed">
+
+                        <StackPanel x:Name="GeneralPage" Spacing="4">
+
+                            <!-- Protection -->
+                            <TextBlock Text="Protection" Style="{StaticResource SectionHeader}" />
+                            <local:ClickCard x:Name="BlockingCard" Header="Ad blocking" IsClickEnabled="True" Click="OnBlockingCardClicked" Invoked="OnBlockingCardInvoked">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xEA18;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="BlockingSwitch" AutomationProperties.Name="Turn ad blocking on or off" Toggled="OnBlockingToggled" />
+                            </local:ClickCard>
+                            <toolkit:SettingsCard x:Name="CertCard" Header="Certificate">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xEB95;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <ProgressRing x:Name="CertRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                                    <Button x:Name="CertButton" Click="OnCertClicked" />
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <local:ClickCard x:Name="ProblemsCard"
+                                             Header="Connection problems"
+                                             Description="No problems so far"
+                                             IsClickEnabled="True"
+                                             Click="OnProblemsCardClicked"
+                                             Invoked="OnProblemsCardInvoked">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE7BA;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                            </local:ClickCard>
+                            <!-- /Protection -->
+
+                            <!-- Exclusions -->
+                            <TextBlock Text="Exclusions" Style="{StaticResource SectionHeader}" />
+                            <toolkit:SettingsExpander x:Name="ExclusionsCard"
+                                                      Header="Excluded sites"
+                                                      Description="These are never decrypted or filtered. Add any site that breaks.">
+                                <toolkit:SettingsExpander.HeaderIcon>
+                                    <FontIcon Glyph="&#xE8D7;" />
+                                </toolkit:SettingsExpander.HeaderIcon>
+                                <Button Content="Add site" Click="OnAddExclusionClicked" />
+                            </toolkit:SettingsExpander>
+                            <toolkit:SettingsExpander x:Name="ExcludedAppsCard"
+                                                      Header="Excluded apps"
+                                                      Description="Apps whose connections are never decrypted or filtered. Add any app that breaks.">
+                                <toolkit:SettingsExpander.HeaderIcon>
+                                    <FontIcon Glyph="&#xED35;" />
+                                </toolkit:SettingsExpander.HeaderIcon>
+                                <DropDownButton Content="Add app" AutomationProperties.Name="Add app">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuFlyoutItem Text="Program (.exe)…" Click="OnAddProgramClicked">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE7AC;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="Microsoft Store app…" Click="OnAddStoreAppClicked">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE719;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </toolkit:SettingsExpander>
+                            <!-- /Exclusions -->
+
+                            <!-- App -->
+                            <TextBlock Text="App" Style="{StaticResource SectionHeader}" />
+                            <toolkit:SettingsCard Header="Show tray icon"
+                                                  Description="When the tray icon is hidden, open the app from the start menu to bring it back.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE7C4;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="TraySwitch" AutomationProperties.Name="Show tray icon" Toggled="OnTrayToggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard Header="Tray icon style"
+                                                  Description="Outline matches the other icons in the tray. Solid stands out more.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE790;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ComboBox x:Name="TrayStyleBox" AutomationProperties.Name="Tray icon style" SelectionChanged="OnTrayStyleChanged">
+                                    <ComboBoxItem Content="Outline" />
+                                    <ComboBoxItem Content="Solid" />
+                                </ComboBox>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard Header="Use tray flyout"
+                                                  Description="Clicking the tray icon opens a quick panel. Turn it off to open this window instead and use less memory.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE8A0;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="FlyoutSwitch" AutomationProperties.Name="Use tray flyout" Toggled="OnFlyoutToggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard Header="Show window at launch"
+                                                  Description="Opening Coffee Filter shows this window. Turn it off to start in the tray.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE8A7;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="LaunchSwitch" AutomationProperties.Name="Show window at launch" Toggled="OnLaunchToggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard x:Name="StartupCard"
+                                                  Header="Start with Windows"
+                                                  Description="Opens in the tray when you sign in, so ad blocking is on from the start.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE768;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="StartupSwitch" AutomationProperties.Name="Start with Windows" IsEnabled="False" Toggled="OnStartupToggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard Header="Detailed logs"
+                                                  Description="Writes every connection and page to debug.log, to help track down problems. Addresses leave out anything after a ?. Turn it off when you're done.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE9D9;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <Button Content="Open folder" AutomationProperties.Name="Open log folder" Click="OnOpenLogFolderClicked" />
+                                    <ToggleSwitch x:Name="DetailedLogSwitch" AutomationProperties.Name="Detailed logs" Toggled="OnDetailedLogToggled" />
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <!-- /App -->
+                        </StackPanel>
+
+                        <StackPanel x:Name="FiltersPage" Spacing="4" Visibility="Collapsed">
+                            <!-- Filter Lists -->
+                            <TextBlock Text="Filter lists" Style="{StaticResource SectionHeader}" />
+                            <toolkit:SettingsCard Header="Update lists" Description="Download the newest version of every list that's turned on.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE72C;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <ProgressRing x:Name="UpdateRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                                    <Button x:Name="UpdateButton" Content="Update now" Click="OnUpdateClicked" />
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard Header="Add a filter list" Description="Any list in Adblock Plus or hosts file format.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE710;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <ProgressRing x:Name="AddListRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                                    <Button x:Name="AddListButton" Content="Add list" Click="OnAddListClicked" />
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <StackPanel x:Name="ListGroups" Spacing="4" />
+                            <!-- /Filter Lists -->
+
+                            <!-- Userscripts -->
+                            <TextBlock Text="Userscripts" Style="{StaticResource SectionHeader}" />
+                            <toolkit:SettingsExpander x:Name="UserscriptsCard"
+                                                      Header="Add a userscript"
+                                                      Description="Add only user scripts that you trust.">
+                                <toolkit:SettingsExpander.HeaderIcon>
+                                    <FontIcon Glyph="&#xE943;" />
+                                </toolkit:SettingsExpander.HeaderIcon>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <ProgressRing x:Name="AddScriptRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                                    <Button x:Name="AddScriptButton" Content="Add userscript" Click="OnAddUserscriptClicked" />
+                                </StackPanel>
+                            </toolkit:SettingsExpander>
+                            <!-- /Userscripts -->
+                        </StackPanel>
+
+                        <StackPanel x:Name="ShortcutsPage" Spacing="4" Visibility="Collapsed">
+                            <TextBlock Text="Work anywhere in Windows, even with this window closed." Margin="1,0,0,8" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="AboutPage" Spacing="4" Visibility="Collapsed">
+                            <toolkit:SettingsExpander x:Name="AboutCard" Header="Coffee Filter" IsExpanded="True">
+                                <toolkit:SettingsExpander.HeaderIcon>
+                                    <ImageIcon Source="ms-appx:///Assets/coffee.png" />
+                                </toolkit:SettingsExpander.HeaderIcon>
+                                <toolkit:SettingsExpander.Items>
+                                    <toolkit:SettingsCard Header="Built by Devin Green (artistro08)">
+                                        <HyperlinkButton NavigateUri="https://github.com/artistro08">
+                                            github.com/artistro08
+                                        </HyperlinkButton>
+                                    </toolkit:SettingsCard>
+                                    <toolkit:SettingsCard Header="Built with"
+                                                          Description="hudsucker (HTTPS proxy), adblock-rust by Brave (filter engine), WinUI 3, and Windows Community Toolkit." />
+                                    <toolkit:SettingsCard Header="Filter lists"
+                                                          Description="Lists come from their authors (EasyList, AdGuard, Zen, and others). Coffee Filter only downloads and applies them." />
+                                </toolkit:SettingsExpander.Items>
+                            </toolkit:SettingsExpander>
+                        </StackPanel>
+
+                    </StackPanel>
+
+                    <!-- Ad Blocking Log (sub-page) -->
+                    <StackPanel x:Name="LogView" Spacing="4" Visibility="Collapsed">
+                        <toolkit:SettingsCard x:Name="LogSummary" Header="Live log" Description="Blocked requests show up here as they happen, newest first.">
+                            <toolkit:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE81C;" />
+                            </toolkit:SettingsCard.HeaderIcon>
+                            <Button Content="Clear" Click="OnClearLogClicked" />
+                        </toolkit:SettingsCard>
+                        <StackPanel x:Name="LogEntries" Spacing="4">
+                            <!-- New entries slide in at the top, older ones move down -->
+                            <StackPanel.ChildrenTransitions>
+                                <TransitionCollection>
+                                    <AddDeleteThemeTransition />
+                                </TransitionCollection>
+                            </StackPanel.ChildrenTransitions>
+                        </StackPanel>
+                    </StackPanel>
+                    <!-- /Ad Blocking Log -->
+
+                    <!-- Connection Problems (sub-page) -->
+                    <StackPanel x:Name="ProblemsView" Spacing="4" Visibility="Collapsed">
+                        <toolkit:SettingsCard Header="Apps that couldn't connect"
+                                              Description="These refused Coffee Filter's certificate. Exclude one to let it connect again.">
+                            <toolkit:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE7BA;" />
+                            </toolkit:SettingsCard.HeaderIcon>
+                            <Button Content="Clear" Click="OnClearProblemsClicked" />
+                        </toolkit:SettingsCard>
+                        <StackPanel x:Name="ProblemsList" Spacing="4" />
+                    </StackPanel>
+                    <!-- /Connection Problems -->
                 </StackPanel>
-                <!-- /Connection Problems -->
-            </StackPanel>
-        </ScrollViewer>
+            </ScrollViewer>
+        </NavigationView>
     </Grid>
 </Window>

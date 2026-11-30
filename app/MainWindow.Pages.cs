@@ -127,6 +127,50 @@ public sealed partial class MainWindow
     // NAVIGATION
     // =========================================================================
 
+    private (NavigationViewItem Item, FrameworkElement Page)[] Sections =>
+        [(GeneralItem, GeneralPage), (FiltersItem, FiltersPage), (ShortcutsItem, ShortcutsPage), (AboutItem, AboutPage)];
+
+    private NavigationViewItem _section = null!;
+
+    private void ShowSection(NavigationViewItem item)
+    {
+        _section         = item;
+        Nav.SelectedItem = item;
+        foreach (var (each, page) in Sections)
+        {
+            page.Visibility = each == item ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (_subPage is null)
+        {
+            ShowMain();
+        }
+        else
+        {
+            GoBack();
+        }
+    }
+
+    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs e)
+    {
+        if (e.SelectedItemContainer is NavigationViewItem item && item != _section)
+        {
+            ShowSection(item);
+        }
+    }
+
+    private void OnNavItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs e)
+    {
+        if (e.InvokedItemContainer == QuitItem)
+        {
+            _app.Quit();
+            return;
+        }
+        if (e.InvokedItemContainer == _section)
+        {
+            GoBack();
+        }
+    }
+
     private void ShowMain()
     {
         // Coming back from a sub-page: the title follows the page in from the left, and the
@@ -136,7 +180,7 @@ public sealed partial class MainWindow
             Slide(Breadcrumb, from: -48, fade: true);
             Slide(AppTitleBar, from: BackButtonWidth, fade: false);
         }
-        Breadcrumb.ItemsSource          = new[] { "Coffee Filter" };
+        Breadcrumb.ItemsSource          = new[] { (string)_section.Content };
         AppTitleBar.IsBackButtonVisible = false;
         LogView.Visibility              = Visibility.Collapsed;
         ProblemsView.Visibility         = Visibility.Collapsed;
@@ -151,7 +195,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void ShowSubPage(FrameworkElement page, string title)
     {
-        Breadcrumb.ItemsSource          = new[] { "Coffee Filter", title };
+        Breadcrumb.ItemsSource          = new[] { (string)_section.Content, title };
         AppTitleBar.IsBackButtonVisible = true;
         Slide(Breadcrumb, from: 48, fade: true);
         Slide(AppTitleBar, from: -BackButtonWidth, fade: false);
@@ -171,6 +215,8 @@ public sealed partial class MainWindow
     }
 
     private void OnBackRequested(TitleBar sender, object args) => GoBack();
+
+    private void OnPaneToggleRequested(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 
     /// <summary>
     /// Leave a sub-page for the main page. Leaving Ad blocking also stops the live log.
@@ -274,7 +320,11 @@ public sealed partial class MainWindow
     /// <summary>
     /// The Connection problems page: apps and sites that refused Coffee Filter's certificate.
     /// </summary>
-    internal void ShowProblems() => ShowSubPage(ProblemsView, "Connection problems");
+    internal void ShowProblems()
+    {
+        ShowSection(GeneralItem);
+        ShowSubPage(ProblemsView, "Connection problems");
+    }
 
     private void OnProblemsCardClicked(object sender, RoutedEventArgs e) => ShowProblems();
 
