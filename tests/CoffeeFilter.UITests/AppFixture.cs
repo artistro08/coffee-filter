@@ -202,6 +202,9 @@ public sealed class AppFixture : IDisposable
     /// </summary>
     public void GoHome()
     {
+        // Menus and drop-downs close (or open empty) while the window isn't in front
+        Window.SetForeground();
+
         var back = Window.FindFirstDescendant(c => c.ByName("Back").And(c.ByControlType(ControlType.Button)));
         if (back is not null && back.IsEnabled && !back.IsOffscreen)
         {

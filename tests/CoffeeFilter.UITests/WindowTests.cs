@@ -518,23 +518,18 @@ public sealed class WindowTests(AppFixture app)
     private AutomationElement? FindAnywhere(string name) =>
         app.Window.FindFirstDescendant(c => c.ByName(name)) ?? app.Window.Automation.GetDesktop().FindFirstDescendant(c => c.ByName(name));
 
-    // The menu closes as soon as the window isn't in front, so focus it and try again if it didn't open
     private void OpenAddAppMenu()
     {
-        for (var attempt = 0; attempt < 3 && FindAnywhere("Microsoft Store app…") is null; attempt++)
+        var button = app.FindButton("Add app");
+        if (button.Patterns.ExpandCollapse.IsSupported)
         {
-            app.Window.Focus();
-            var button = app.FindButton("Add app");
-            if (button.Patterns.ExpandCollapse.IsSupported)
-            {
-                button.Patterns.ExpandCollapse.Pattern.Expand();
-            }
-            else
-            {
-                button.Patterns.Invoke.Pattern.Invoke();
-            }
-            Retry.WhileNull(() => FindAnywhere("Microsoft Store app…"), TimeSpan.FromSeconds(2));
+            button.Patterns.ExpandCollapse.Pattern.Expand();
         }
+        else
+        {
+            button.Patterns.Invoke.Pattern.Invoke();
+        }
+        Thread.Sleep(400);
     }
 
     /// <summary>
