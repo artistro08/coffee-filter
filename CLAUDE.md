@@ -39,7 +39,8 @@ The core restores the user's proxy settings on stop, crash, logoff, and shutdown
 - `app/ClickCard.cs`, `TrayMenu.cs` (right-click menu), `AppSettings.cs`, `Program.cs`, `Package.appxmanifest`
 - `tests/CoffeeFilter.Tests/` — app-to-core tests against the real core exe in a temp profile
 - `tests/CoffeeFilter.UITests/` — FlaUI UI tests that drive the **installed** app
-- `scripts/` — build, install, test, release (see below)
+- `scripts/` — build, install, test, release, Store package (see below)
+- `.github/workflows/store.yml` — sends each GitHub release to the Microsoft Store
 
 User data lives in `%LOCALAPPDATA%\CoffeeFilter\` (`config.json`, `app.json`, `ca.cer`, `ca.key.dpapi`, `lists\`, `engine.dat`, `userscripts\`, `app-errors.log`, `problems.json`). The MSIX turns off file and registry virtualization, so it's the real folder.
 
@@ -108,6 +109,7 @@ Only when the owner asks for a release, with the version they name, and only thr
 3. Commit and push to `main` (the owner asking for a release is the go-ahead for this).
 4. Write release notes (what changed, install steps, link to the README).
 5. `scripts\release.ps1 -Notes <notes.md>`. It runs `scripts\test.ps1` first and refuses to continue on any failure, checks that `main` is pushed and the tree is clean, then creates the release with the installer (renamed to three numbers) and `CoffeeFilter-signing.cer` (the public half of the signing certificate, exported fresh; never commit it).
+6. Publishing the GitHub release starts `.github/workflows/store.yml`, which builds the tag with `scripts\store.ps1` (Store identity `artistro08.CoffeeFilter`, publisher `CN=BF59F607-536B-4252-888F-7B3ED9D56F96`, unsigned) and submits it to the Microsoft Store (Store ID `9MZ4T5BRPCJW`). The GitHub installer keeps its own identity and certificate; the two are separate packages.
 
 ## The Owner's Rules
 

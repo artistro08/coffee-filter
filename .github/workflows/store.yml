@@ -1,0 +1,50 @@
+# Store: sends every GitHub release to the Microsoft Store.
+#
+# scripts\release.ps1 publishes the GitHub release only after every test passes, so this builds
+# that release's tag with scripts\store.ps1 and submits it with the Microsoft Store CLI
+# (https://github.com/microsoft/msstore-cli). The listing, pricing, and the rest carry over from
+# the last submission in Partner Center; only the package changes.
+#
+# Needs these repository secrets, from a Microsoft Entra app added in Partner Center
+# (Account settings > User management > Microsoft Entra applications, Manager role):
+# AZURE_AD_TENANT_ID, AZURE_AD_APPLICATION_CLIENT_ID, AZURE_AD_APPLICATION_SECRET, SELLER_ID.
+
+name: Store
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  store:
+    runs-on: windows-latest
+    steps:
+      # Source of the release
+      - uses: actions/checkout@v4
+
+      # Tools: .NET 10, and NASM for BoringSSL (Rust, CMake, and LLVM come with the runner)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: choco install nasm -y --no-progress
+
+      # Store Package
+      - id: build
+        shell: pwsh
+        run: |
+          $msix = & scripts\store.ps1 | Select-Object -Last 1
+          "msix=$msix" >> $env:GITHUB_OUTPUT
+
+      # Submit
+      - uses: microsoft/setup-msstore-cli@v1
+      - shell: pwsh
+        env:
+          TENANT_ID:     ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT_ID:     ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID:     ${{ secrets.SELLER_ID }}
+        run: |
+          if (-not $env:CLIENT_SECRET) { throw 'Store secrets are not set; see the top of .github\workflows\store.yml' }
+          msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
+          msstore publish "${{ steps.build.outputs.msix }}" -id 9MZ4T5BRPCJW
