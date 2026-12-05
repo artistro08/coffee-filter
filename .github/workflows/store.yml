@@ -6,7 +6,7 @@
 # the last submission in Partner Center; only the package changes.
 #
 # Needs these repository secrets, from a Microsoft Entra app added in Partner Center
-# (Account settings > User management > Microsoft Entra applications, Manager role):
+# (Account settings > User management > Microsoft Entra applications, Developer role):
 # AZURE_AD_TENANT_ID, AZURE_AD_APPLICATION_CLIENT_ID, AZURE_AD_APPLICATION_SECRET, SELLER_ID.
 
 name: Store
