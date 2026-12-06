@@ -1,0 +1,4 @@
+# Visual C++ Runtime: built into the exe, so it runs without the VC++ Redistributable installed
+# (the Microsoft Store rejects a package that needs it without saying so)
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
