@@ -178,7 +178,15 @@
                                 </toolkit:SettingsCard.HeaderIcon>
                                 <ToggleSwitch x:Name="TraySwitch" AutomationProperties.Name="Show tray icon" Toggled="OnTrayToggled" />
                             </toolkit:SettingsCard>
-                            <toolkit:SettingsCard Header="Tray icon style"
+                            <toolkit:SettingsCard Header="Tray icon shows blocking"
+                                                  Description="Solid while ad blocking is on, outline while it's off. Turn it off to pick one style.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE8A1;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="TrayBlockingSwitch" AutomationProperties.Name="Tray icon shows blocking" Toggled="OnTrayBlockingToggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard x:Name="TrayStyleCard"
+                                                  Header="Tray icon style"
                                                   Description="Outline matches the other icons in the tray. Solid stands out more.">
                                 <toolkit:SettingsCard.HeaderIcon>
                                     <FontIcon Glyph="&#xE790;" />

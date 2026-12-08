@@ -712,8 +712,13 @@ public partial class App : Application
 
     private void UpdateTrayBlocking(bool running, bool certInstalled)
     {
-        _running = running;
+        var changed = running != _running;
+        _running    = running;
         _trayMenu?.SetBlocking(running, certInstalled);
+        if (changed && Settings.TrayIconShowsBlocking)
+        {
+            UpdateTrayIcon();
+        }
     }
 
     /// <summary>
@@ -746,8 +751,8 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Mono Fluent tray icon, outline or solid (your pick): white on a dark taskbar, black on a
-    /// light one.
+    /// Mono Fluent tray icon, outline or solid (solid while blocking, or your pick): white on a
+    /// dark taskbar, black on a light one.
     /// </summary>
     internal void UpdateTrayIcon()
     {
@@ -757,7 +762,8 @@ public partial class App : Application
         }
         using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         var light     = key?.GetValue("SystemUsesLightTheme") is 1;
-        var style     = Settings.SolidTrayIcon ? "tray-solid" : "tray";
+        var solid     = Settings.TrayIconShowsBlocking ? _running : Settings.SolidTrayIcon;
+        var style     = solid ? "tray-solid" : "tray";
         var file      = Path.Combine(AppContext.BaseDirectory, "Assets", $"{style}-{(light ? "black" : "white")}.ico");
 
         // Loaded here and handed over ready-made. An IconSource image is converted in the

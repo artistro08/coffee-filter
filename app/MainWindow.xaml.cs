@@ -72,6 +72,8 @@ public sealed partial class MainWindow : Window
         }
 
         TraySwitch.IsOn             = _app.Settings.ShowTrayIcon;
+        TrayBlockingSwitch.IsOn     = _app.Settings.TrayIconShowsBlocking;
+        TrayStyleCard.IsEnabled     = !_app.Settings.TrayIconShowsBlocking;
         TrayStyleBox.SelectedIndex  = _app.Settings.SolidTrayIcon ? 1 : 0;
         FlyoutSwitch.IsOn           = _app.Settings.UseFlyout;
         LaunchSwitch.IsOn           = _app.Settings.ShowWindowAtLaunch;
@@ -457,6 +459,19 @@ public sealed partial class MainWindow : Window
         _app.Settings.ShowTrayIcon = TraySwitch.IsOn;
         _app.Settings.Save();
         _app.SetTrayVisible(TraySwitch.IsOn);
+    }
+
+    private void OnTrayBlockingToggled(object sender, RoutedEventArgs e)
+    {
+        // Set once when the window opens; nothing changed, nothing to save
+        if (_app.Settings.TrayIconShowsBlocking == TrayBlockingSwitch.IsOn)
+        {
+            return;
+        }
+        _app.Settings.TrayIconShowsBlocking = TrayBlockingSwitch.IsOn;
+        _app.Settings.Save();
+        TrayStyleCard.IsEnabled = !TrayBlockingSwitch.IsOn;
+        _app.UpdateTrayIcon();
     }
 
     private void OnTrayStyleChanged(object sender, SelectionChangedEventArgs e)

@@ -20,7 +20,7 @@ public sealed class WindowTests(AppFixture app)
     {
         var sections = new (string Section, string[] Shown, string Hidden)[]
         {
-            ("General", ["Protection", "Ad blocking", "Certificate", "Connection problems", "Exclusions", "Excluded sites", "Excluded apps", "App", "Show tray icon", "Use tray flyout", "Show window at launch", "Start with Windows", "Detailed logs"], "Update lists"),
+            ("General", ["Protection", "Ad blocking", "Certificate", "Connection problems", "Exclusions", "Excluded sites", "Excluded apps", "App", "Show tray icon", "Tray icon shows blocking", "Use tray flyout", "Show window at launch", "Start with Windows", "Detailed logs"], "Update lists"),
             ("Filters", ["Filter lists", "Update lists", "Add a filter list", "Userscripts", "Add a userscript"], "Protection"),
             ("Shortcuts", ["Work anywhere in Windows, even with this window closed.", "Open the tray flyout"], "Protection"),
             ("About", ["Built with"], "Protection"),
@@ -118,32 +118,91 @@ public sealed class WindowTests(AppFixture app)
     }
 
     [Fact]
-    public void TrayIconStyleIsSaved()
+    public void TrayIconShowsBlockingIsSavedAndLocksTheStyle()
     {
         app.GoHome();
-        var box = Retry.WhileNull(() => app.Window.FindFirstDescendant(c => c.ByName("Tray icon style").And(c.ByControlType(ControlType.ComboBox))), TimeSpan.FromSeconds(5)).Result?.AsComboBox()
-            ?? throw new InvalidOperationException("No Tray icon style box.");
-        bool Saved()
+        var toggle = TrayBlockingSwitch();
+        var box    = TrayStyleBox();
+        // Missing from app.json means the default, on
+        static bool Saved()
         {
             using var json = AppFixture.ReadAppSettings();
-            return json.RootElement.TryGetProperty("SolidTrayIcon", out var on) && on.GetBoolean();
+            return !json.RootElement.TryGetProperty("TrayIconShowsBlocking", out var on) || on.GetBoolean();
         }
-        var before = Saved();
-        Assert.Equal(before ? "Solid" : "Outline", box.SelectedItem?.Name);
+        bool IsOn() => toggle.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On;
+        var before = IsOn();
+        Assert.Equal(before, Saved());
+        Assert.Equal(!before, box.IsEnabled);
         try
         {
-            box.Select(before ? 0 : 1);
-            box.Collapse();
-            Assert.True(Retry.WhileFalse(() => Saved() != before, TimeSpan.FromSeconds(3)).Success, "the style wasn't saved");
+            toggle.Patterns.Toggle.Pattern.Toggle();
+            Assert.True(Retry.WhileFalse(() => Saved() != before, TimeSpan.FromSeconds(3)).Success, "the switch wasn't saved");
+            Assert.True(Retry.WhileFalse(() => box.IsEnabled == before, TimeSpan.FromSeconds(3)).Success, "the style box didn't follow the switch");
         }
         finally
         {
             // Back the way it was
-            box.Select(before ? 1 : 0);
-            box.Collapse();
+            if (IsOn() != before)
+            {
+                toggle.Patterns.Toggle.Pattern.Toggle();
+            }
         }
-        Assert.True(Retry.WhileFalse(() => Saved() == before, TimeSpan.FromSeconds(3)).Success, "the style wasn't put back");
+        Assert.True(Retry.WhileFalse(() => Saved() == before, TimeSpan.FromSeconds(3)).Success, "the switch wasn't put back");
     }
+
+    [Fact]
+    public void TrayIconStyleIsSaved()
+    {
+        app.GoHome();
+
+        // The style only applies with Tray icon shows blocking off
+        var toggle      = TrayBlockingSwitch();
+        var followedOn  = toggle.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On;
+        if (followedOn)
+        {
+            toggle.Patterns.Toggle.Pattern.Toggle();
+        }
+        try
+        {
+            Assert.True(Retry.WhileFalse(() => TrayStyleBox().IsEnabled, TimeSpan.FromSeconds(3)).Success, "the style box stayed grayed out");
+            var box = TrayStyleBox();
+            bool Saved()
+            {
+                using var json = AppFixture.ReadAppSettings();
+                return json.RootElement.TryGetProperty("SolidTrayIcon", out var on) && on.GetBoolean();
+            }
+            var before = Saved();
+            Assert.Equal(before ? "Solid" : "Outline", box.SelectedItem?.Name);
+            try
+            {
+                box.Select(before ? 0 : 1);
+                box.Collapse();
+                Assert.True(Retry.WhileFalse(() => Saved() != before, TimeSpan.FromSeconds(3)).Success, "the style wasn't saved");
+            }
+            finally
+            {
+                // Back the way it was
+                box.Select(before ? 1 : 0);
+                box.Collapse();
+            }
+            Assert.True(Retry.WhileFalse(() => Saved() == before, TimeSpan.FromSeconds(3)).Success, "the style wasn't put back");
+        }
+        finally
+        {
+            if (followedOn && toggle.Patterns.Toggle.Pattern.ToggleState.Value != ToggleState.On)
+            {
+                toggle.Patterns.Toggle.Pattern.Toggle();
+            }
+        }
+    }
+
+    private AutomationElement TrayBlockingSwitch() =>
+        Retry.WhileNull(() => app.Window.FindAllDescendants(c => c.ByName("Tray icon shows blocking")).FirstOrDefault(e => e.Patterns.Toggle.IsSupported), TimeSpan.FromSeconds(5)).Result
+            ?? throw new InvalidOperationException("No Tray icon shows blocking switch.");
+
+    private ComboBox TrayStyleBox() =>
+        Retry.WhileNull(() => app.Window.FindFirstDescendant(c => c.ByName("Tray icon style").And(c.ByControlType(ControlType.ComboBox))), TimeSpan.FromSeconds(5)).Result?.AsComboBox()
+            ?? throw new InvalidOperationException("No Tray icon style box.");
 
     [Fact]
     public void CardsKeepTheirButtonOnTheSameRowAtTheSmallestWidth()

@@ -14,6 +14,12 @@ public class AppSettings
     public bool ShowTrayIcon { get; set; } = true;
 
     /// <summary>
+    /// Whether the tray icon follows blocking: solid while on, outline while off. Off uses
+    /// SolidTrayIcon instead.
+    /// </summary>
+    public bool TrayIconShowsBlocking { get; set; } = true;
+
+    /// <summary>
     /// Whether the tray icon is the solid version; off is the outline one.
     /// </summary>
     public bool SolidTrayIcon { get; set; }
