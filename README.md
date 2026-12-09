@@ -56,7 +56,7 @@ Under **Shortcuts**, you can set keyboard shortcuts that work anywhere in Window
 
 Some apps check certificates against their own list instead of Windows' (Stream Deck plugins, apps built on Node.js, Java, or Python, apps that pin their certificate), so they refuse Coffee Filter's. When one does, Coffee Filter stops decrypting that site and passes it through untouched until it restarts, the way Zen does, with nothing for you to set up. An app that just hangs up without saying why isn't let through on its own (a web page could fake that), so exclude it if something isn't working.
 
-You get a notification either way; click it to see the site under **Connection problems**. **Clear** there decrypts those sites again. To turn the notifications off, use **Settings › System › Notifications › Coffee Filter** in Windows.
+Either way, the site shows up under **Connection problems**. **Clear** there decrypts those sites again.
 
 ### Sites That Are Never Decrypted
 

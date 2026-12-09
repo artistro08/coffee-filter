@@ -28,7 +28,7 @@ The core restores the user's proxy settings on stop, crash, logoff, and shutdown
 - `core/src/problems.rs`, `config.rs` — connection problems, settings (`config.json`), atomic writes
 - `core/build.rs` — puts the coffee icon into the core exe (needs `rc.exe` from the Windows SDK)
 - `core/benches/hot_paths.rs` — `cargo bench` (divan via `codspeed-divan-compat`, local only): block decision, page tags, generic rules, `$jsonprune`, AdGuard translation, host checks, engine build/load/size, with times and allocations. Uses a copy of this PC's lists in `%TEMP%\cf-bench` (delete it to pick up new lists); includes the `src/` files as modules, so items it calls must be `pub`
-- `app/App.xaml.cs` — core lifecycle, `coffee-filter://` links, tray, flyout, shortcuts, problem notifications, efficiency mode while hidden
+- `app/App.xaml.cs` — core lifecycle, `coffee-filter://` links, tray, flyout, shortcuts, shortcut notifications, efficiency mode while hidden
 - `app/FlyoutWindow.xaml(.cs)`, `FlyoutChrome.cs` — the tray flyout (left-click or shortcut): see-through window, always-active acrylic, slides out of the taskbar on any edge (ported from MagicBuds)
 - `app/Shortcuts.cs`, `Hotkey.cs` — global shortcuts (`RegisterHotKey` on a hidden window, which also hears Windows shutting down) and the picker's keyboard hook
 - `app/ShortcutControl.xaml(.cs)`, `ShortcutDialogContentControl.xaml(.cs)`, `HotkeySettings.cs`, `KeyVisual.cs`, `KeyVisual.xaml` — PowerToys' shortcut picker and key caps, ported by way of Leaf Calendar and MagicBuds

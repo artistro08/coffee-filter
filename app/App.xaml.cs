@@ -23,8 +23,6 @@ public partial class App : Application
     private TaskbarIcon? _tray;
     private TrayMenu? _trayMenu;
     private FlyoutWindow? _flyout;
-    private readonly List<Problem> _found = [];
-    private DispatcherQueueTimer? _foundTimer;
     private DispatcherQueueTimer? _releaseTimer;
     private bool _running;
     private bool _quitting;
@@ -341,45 +339,12 @@ public partial class App : Application
     // =========================================================================
 
     /// <summary>
-    /// A host just started having connection problems. Problems often come several at once
-    /// (an app talks to a few hosts), so they're collected for 2 seconds and shown as one
-    /// notification. A click opens Connection problems.
+    /// A host just started having connection problems; an open window shows it right away.
     /// </summary>
     private void OnProblemFound(Problem problem)
     {
-        _found.Add(problem);
-        if (_foundTimer is null)
-        {
-            _foundTimer             = _dispatcher!.CreateTimer();
-            _foundTimer.Interval    = TimeSpan.FromSeconds(2);
-            _foundTimer.IsRepeating = false;
-            _foundTimer.Tick       += (_, _) => NotifyProblems();
-        }
-        // Starting a running timer restarts it
-        _foundTimer.Start();
-
-        // An open window shows it right away
-        if (_window is not null)
-        {
-            _ = RefreshAsync();
-        }
-    }
-
-    private void NotifyProblems()
-    {
-        var hosts = _found.Select(p => p.Host).Distinct().ToList();
-        if (hosts.Count == 0)
-        {
-            return;
-        }
-        var (title, message) = hosts.Count switch
-        {
-            1 => ($"{hosts[0]} couldn't connect", _found[^1].Detail),
-            2 => ("2 sites couldn't connect", $"{hosts[0]} and {hosts[1]}. Exclude them in Connection problems if something isn't working."),
-            _ => ($"{hosts.Count} sites couldn't connect", $"{hosts[0]}, {hosts[1]}, and {hosts.Count - 2} more. Exclude them in Connection problems if something isn't working."),
-        };
-        _found.Clear();
-        Notifications.Show(title, message, open: "problems", tag: "problems");
+        if (_window is null) { return; }
+        _ = RefreshAsync();
     }
 
     // =========================================================================
