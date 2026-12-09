@@ -9,10 +9,12 @@ mod apps;
 mod ca;
 mod config;
 mod cosmetic;
+mod extension;
 mod filter;
 mod lists;
 mod log;
 mod net;
+mod pipe;
 mod pressure;
 mod problems;
 mod prune;
@@ -179,6 +181,51 @@ impl App {
         self.config.save().map_err(|e| e.to_string())
     }
 
+    /// Use the exclusions from the next connection on, and save them.
+    fn apply_exclusions(&mut self) -> Result<(), String> {
+        *self.shared.exclusions.write().unwrap() = self.config.exclusions.clone();
+        self.save()
+    }
+
+    fn add_exclusion(&mut self, host: String) -> Result<(), String> {
+        if !self.config.exclusions.contains(&host) {
+            self.config.exclusions.push(host);
+            self.config.exclusions.sort();
+        }
+        self.apply_exclusions()
+    }
+
+    /// A request from the Chrome extension: the reply for it, and whether anything changed.
+    /// Exclude and include work on the whole site (root domain), or with `only` the tab's address.
+    async fn extension_request(&mut self, request: extension::Request) -> (Value, bool) {
+        use extension::Request;
+        let was_on     = self.running.is_some();
+        let was_listed = self.config.exclusions.clone();
+        let (result, host) = match request {
+            Request::Status { host } => (Ok(()), host),
+            Request::SetBlocking { on, host } => (if on { self.start().await } else { self.stop().await }, host),
+            Request::Exclude { host, only } => {
+                let added = match extension::entry_for(&host, only) {
+                    Some(entry) => self.add_exclusion(entry),
+                    None => Err("Coffee Filter can't exclude this page.".into()),
+                };
+                (added, Some(host))
+            }
+            Request::Include { host, only } => {
+                extension::remove_for(&mut self.config.exclusions, &host, only);
+                (self.apply_exclusions(), Some(host))
+            }
+        };
+        let changed   = was_on != self.running.is_some() || was_listed != self.config.exclusions;
+        let error     = result.err();
+        let mut reply = extension::describe(&self.config.exclusions, host.as_deref());
+        reply["ok"]             = json!(error.is_none());
+        reply["error"]          = json!(error);
+        reply["on"]             = json!(self.running.is_some());
+        reply["cert_installed"] = json!(self.cert_installed);
+        (reply, changed)
+    }
+
     fn refresh_cert(&mut self) {
         self.cert_installed = ca::is_installed().unwrap_or(false);
         self.cert_renewal   = if self.cert_installed { ca::renewal_reason() } else { None };
@@ -336,24 +383,15 @@ impl App {
                 kept.dedup();
                 let dropped: Vec<&str> = hosts.iter().map(|h| h.trim()).filter(|h| !h.is_empty() && normalize_host(h).is_none()).collect();
 
-                *self.shared.exclusions.write().unwrap() = kept.clone();
                 self.config.exclusions = kept;
-                self.save()?;
+                self.apply_exclusions()?;
                 if dropped.is_empty() {
                     Ok(())
                 } else {
                     Err(format!("These aren't site names and weren't saved: {}", dropped.join(", ")))
                 }
             }
-            Command::AddExclusion { host } => {
-                let host = normalize_host(&host).ok_or("That isn't a site name.")?;
-                if !self.config.exclusions.contains(&host) {
-                    self.config.exclusions.push(host);
-                    self.config.exclusions.sort();
-                }
-                *self.shared.exclusions.write().unwrap() = self.config.exclusions.clone();
-                self.save()
-            }
+            Command::AddExclusion { host } => self.add_exclusion(normalize_host(&host).ok_or("That isn't a site name.")?),
             Command::AddExcludedApp { name, path, package } => {
                 // One line, at most 100 characters (program descriptions can be anything)
                 let name: String = name.lines().next().unwrap_or("").trim().chars().take(100).collect();
@@ -475,13 +513,25 @@ async fn windows_ending() {
     }
 }
 
-// Certificate checks wait on Windows (sometimes on the network), so keep enough workers
-// that one slow check never stalls other tabs. Idle workers cost nothing.
-#[tokio::main(flavor = "multi_thread", worker_threads = 4)]
-async fn main() {
-    // One core per data folder: a second one would restore (switch off) the first one's proxy
+/// Names this data folder's mutex and pipe, so a core in another profile (tests) never meets ours.
+fn profile_hash() -> String {
     let profile = config::data_dir().map(|d| d.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let name    = HSTRING::from(format!("Local\\CoffeeFilterCore-{}", &sha1_smol::Sha1::from(profile).digest().to_string()[..16]));
+    sha1_smol::Sha1::from(profile).digest().to_string()[..16].to_string()
+}
+
+fn main() {
+    // Chrome started this copy for the extension: one message, then exit, before any of the core starts
+    if let Some(origin) = std::env::args().nth(1).filter(|a| a.starts_with("chrome-extension://")) {
+        std::process::exit(extension::helper(&origin));
+    }
+    // Certificate checks wait on Windows (sometimes on the network), so keep enough workers
+    // that one slow check never stalls other tabs. Idle workers cost nothing.
+    tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("runtime").block_on(run_core());
+}
+
+async fn run_core() {
+    // One core per data folder: a second one would restore (switch off) the first one's proxy
+    let name = HSTRING::from(format!("Local\\CoffeeFilterCore-{}", profile_hash()));
     // SAFETY: plain named-mutex creation; the handle lives until the process exits.
     let _single = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
@@ -539,6 +589,11 @@ async fn main() {
     let mut lines  = BufReader::new(tokio::io::stdin()).lines();
     send(&mut stdout, &json!({ "ok": warning.is_none(), "event": "ready", "error": warning, "status": app.status(false) })).await;
 
+    // Chrome Extension: requests run here, one at a time like the app's
+    extension::register();
+    let (requests_tx, mut requests) = tokio::sync::mpsc::channel::<pipe::Incoming>(1);
+    pipe::serve(requests_tx);
+
     // Command Loop. A host that just started having problems is announced between replies
     // ({"event":"problem"}), so the app can notify without polling.
     let mut found = app.shared.problems.subscribe();
@@ -549,6 +604,14 @@ async fn main() {
             line = lines.next_line() => line,
             Some(problem) = found.recv() => {
                 send(&mut stdout, &json!({ "ok": true, "event": "problem", "problem": problem })).await;
+                continue;
+            }
+            Some((request, reply)) = requests.recv() => {
+                let (answer, changed) = app.extension_request(request).await;
+                let _ = reply.send(answer);
+                if changed {
+                    send(&mut stdout, &json!({ "ok": true, "event": "changed", "status": app.status(false) })).await;
+                }
                 continue;
             }
             _ = &mut ending => break,

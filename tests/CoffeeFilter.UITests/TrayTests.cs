@@ -63,6 +63,80 @@ public sealed class TrayTests(AppFixture app)
         Assert.True(Retry.WhileFalse(IconShown, TimeSpan.FromSeconds(3)).Success, "the tray icon didn't come back after turning it on");
     }
 
+    [Fact]
+    public void TheIconComesBackAfterExplorerRestarts()
+    {
+        Assert.NotNull(app.Window);
+        Assert.True(IconShown(), "the tray icon isn't showing before the test");
+
+        foreach (var explorer in Process.GetProcessesByName("explorer"))
+        {
+            explorer.Kill();
+            explorer.WaitForExit(5000);
+        }
+        // Windows starts the shell again on its own; start it if it didn't
+        if (!Retry.WhileFalse(() => FindWindowW("Shell_TrayWnd", null) != 0, TimeSpan.FromSeconds(8)).Success)
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+        }
+        Assert.True(Retry.WhileFalse(() => FindWindowW("Shell_TrayWnd", null) != 0, TimeSpan.FromSeconds(20)).Success, "the taskbar didn't come back");
+        Assert.True(Retry.WhileFalse(IconShown, TimeSpan.FromSeconds(15)).Success, "the tray icon didn't come back after Explorer restarted");
+        // Icons shuffle while the taskbar fills in; judge the slot once they've settled
+        Thread.Sleep(TimeSpan.FromSeconds(5));
+        Assert.True(IconDrawn(), "the tray icon came back blank after Explorer restarted");
+    }
+
+    // A blank slot is only the taskbar's (slightly grainy) color; the cup is white or black on it
+    private static bool IconDrawn()
+    {
+        var id = new NotifyIconIdentifier { Size = (uint)Marshal.SizeOf<NotifyIconIdentifier>(), Guid = Guid.Parse(TrayIconId) };
+        if (Shell_NotifyIconGetRect(ref id, out var rect) != 0)
+        {
+            return false;
+        }
+        // The icon's rect is in real pixels; read the screen the same way
+        var previous = SetThreadDpiAwarenessContext(-4);
+        var screen   = GetDC(0);
+        try
+        {
+            static int Brightness(uint c) => ((int)(c & 0xFF) + (int)((c >> 8) & 0xFF) + (int)((c >> 16) & 0xFF)) / 3;
+            var samples = new List<int>();
+            for (var x = rect.Left; x < rect.Right; x += 2)
+            {
+                for (var y = rect.Top; y < rect.Bottom; y += 2)
+                {
+                    samples.Add(Brightness(GetPixel(screen, x, y)));
+                }
+            }
+            if (samples.Count == 0)
+            {
+                return false;
+            }
+            var background = samples.Order().ElementAt(samples.Count / 2);
+            return samples.Count(b => Math.Abs(b - background) > 90) >= 5;
+        }
+        finally
+        {
+            ReleaseDC(0, screen);
+            SetThreadDpiAwarenessContext(previous);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetDC(nint hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetThreadDpiAwarenessContext(nint context);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(nint hwnd, nint dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern uint GetPixel(nint dc, int x, int y);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindowW(string className, string? windowName);
+
     // Asks Windows where the icon is; that fails while it's hidden or gone
     private static bool IconShown()
     {

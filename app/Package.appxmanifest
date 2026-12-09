@@ -9,7 +9,7 @@
     xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
     IgnorableNamespaces="uap uap5 rescap desktop6 com desktop">
 
-    <Identity Name="Artistro08.CoffeeFilter" Publisher="CN=Devin Green" Version="0.1.19.0" />
+    <Identity Name="Artistro08.CoffeeFilter" Publisher="CN=Devin Green" Version="0.1.19.3" />
 
     <Properties>
         <DisplayName>Coffee Filter</DisplayName>
@@ -65,6 +65,24 @@
                         </com:ExeServer>
                     </com:ComServer>
                 </com:Extension>
+            </Extensions>
+        </Application>
+
+        <!-- Chrome Extension Helper: a stable path Chrome can start across updates -->
+        <Application Id="Host" Executable="coffee-filter-core.exe" EntryPoint="Windows.FullTrustApplication">
+            <uap:VisualElements
+                DisplayName="Coffee Filter"
+                Description="Local HTTPS ad blocker"
+                BackgroundColor="transparent"
+                Square150x150Logo="Assets\Square150x150Logo.png"
+                Square44x44Logo="Assets\Square44x44Logo.png"
+                AppListEntry="none" />
+            <Extensions>
+                <uap5:Extension Category="windows.appExecutionAlias">
+                    <uap5:AppExecutionAlias>
+                        <uap5:ExecutionAlias Alias="coffee-filter-core.exe" />
+                    </uap5:AppExecutionAlias>
+                </uap5:Extension>
             </Extensions>
         </Application>
     </Applications>

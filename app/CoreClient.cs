@@ -128,7 +128,7 @@ public class CoreReply
     public List<LogEntry>? Log { get; set; }
 
     /// <summary>
-    /// "ready" on the first line; "problem" on an announcement that isn't a reply.
+    /// "ready" on the first line; "problem" or "changed" on an announcement that isn't a reply.
     /// </summary>
     public string? Event { get; set; }
 
@@ -161,6 +161,11 @@ public sealed class CoreClient : IDisposable
     /// A host just started having connection problems (on a thread pool thread).
     /// </summary>
     public event Action<Problem>? ProblemFound;
+
+    /// <summary>
+    /// The Chrome extension changed blocking or exclusions; carries the full status (on a thread pool thread).
+    /// </summary>
+    public event Action<CoreReply>? Changed;
 
     /// <param name="exited">Called when the core ends; wired before it starts, so even an instant exit is seen.</param>
     public CoreClient(Action? exited = null)
@@ -221,6 +226,11 @@ public sealed class CoreClient : IDisposable
                 if (reply is { Event: "problem", Problem: { } problem })
                 {
                     ProblemFound?.Invoke(problem);
+                    continue;
+                }
+                if (reply.Event == "changed")
+                {
+                    Changed?.Invoke(reply);
                     continue;
                 }
                 _replies.Writer.TryWrite(reply);

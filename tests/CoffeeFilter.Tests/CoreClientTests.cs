@@ -8,6 +8,7 @@ namespace CoffeeFilter.Tests;
 /// Drives the real coffee-filter-core.exe through CoreClient, the same way the app does,
 /// in an isolated temp profile. Never starts the proxy, so no system settings change.
 /// </summary>
+[Collection("Core")]
 public sealed class CoreClientTests : IDisposable
 {
     private readonly string _profile = Path.Combine(Path.GetTempPath(), $"coffee-filter-tests-{Guid.NewGuid():N}");

@@ -49,6 +49,7 @@ public sealed partial class Shortcuts
     private const int ProbeId = 0x7FFF;
 
     private static Shortcuts? s_instance;
+    private static readonly uint s_taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
     private readonly HashSet<ShortcutAction> _registered = [];
     private readonly HashSet<ShortcutAction> _taken      = [];
     private readonly nint _hwnd;
@@ -64,6 +65,11 @@ public sealed partial class Shortcuts
     /// the app soon after.
     /// </summary>
     public event Action<bool>? SessionEnding;
+
+    /// <summary>
+    /// Explorer restarted, so the taskbar was made again and tray icons have to be set again.
+    /// </summary>
+    public event Action? TaskbarCreated;
 
     public unsafe Shortcuts()
     {
@@ -187,6 +193,18 @@ public sealed partial class Shortcuts
             }
             return ending ? 1 : 0;
         }
+        if (message == s_taskbarCreated && message != 0)
+        {
+            try
+            {
+                s_instance?.TaskbarCreated?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                App.LogError(ex);
+            }
+            return 0;
+        }
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
@@ -225,6 +243,9 @@ public sealed partial class Shortcuts
 
     [LibraryImport("user32.dll")]
     private static partial nint DefWindowProcW(nint hwnd, uint message, nint wParam, nint lParam);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint RegisterWindowMessageW(string name);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

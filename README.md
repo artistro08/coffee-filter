@@ -52,6 +52,14 @@ Click the tray icon (or press **Win+Alt+C**) for a small flyout with the **Ad bl
 
 Under **Shortcuts**, you can set keyboard shortcuts that work anywhere in Windows: open the flyout, turn ad blocking on or off, update filter lists, and open Coffee Filter. Click a shortcut and press the keys you want. If Windows or another app already uses them, Coffee Filter says so.
 
+### Chrome Extension
+
+The Coffee Filter extension for Chrome puts an **Ad blocking** switch in your toolbar, and a button that stops filtering the whole site you're on: on `shop.example.com` it reads **Exclude example.com**, which covers every address under it. On a subdomain, **Exclude only this subdomain** leaves the rest of the site filtered. Click either again to stop excluding. Changes take effect right away, with no box to confirm, and show up in the app too. The page reloads on its own so you see the change; turn off **Reload the page after a change** in the extension's options to get a Reload button instead. Coffee Filter needs to be running; open it once after installing so Chrome can find it.
+
+Its toolbar icon shows whether the tab you're on is being filtered: the brown coffee filter while it is, a plain white one (like a filter that hasn't been used) while ad blocking is off or the site is excluded.
+
+> To set that icon per tab, the extension reads which site each tab is on (Chrome calls this "Read your browsing history"). It only sends the site name to Coffee Filter on your PC, to ask whether it's excluded; nothing leaves your computer. It can't read pages, and it can't see your other exclusions.
+
 ### Apps That Refuse the Certificate
 
 Some apps check certificates against their own list instead of Windows' (Stream Deck plugins, apps built on Node.js, Java, or Python, apps that pin their certificate), so they refuse Coffee Filter's. When one does, Coffee Filter stops decrypting that site and passes it through untouched until it restarts, the way Zen does, with nothing for you to set up. An app that just hangs up without saying why isn't let through on its own (a web page could fake that), so exclude it if something isn't working.
@@ -80,6 +88,7 @@ Ads still showing somewhere, or a page that won't load? Turn on **Detailed logs*
 - **Injected code stays in its tag.** Anything in a filter rule or userscript that could end Coffee Filter's `<script>` early (`</script` in any letter case, `<!--`) is neutralized, so a list can't add code to pages beyond its scriptlets.
 - **Web pages can't raise an admin prompt.** When an Install or Exclude button on a web page opens the app (to start it, not when it's already running), it skips the automatic certificate setup, and the Add or Exclude button stays off for a second so a stray keystroke can't accept it. A site name from an Exclude link must look like a site name before it's shown.
 - **No control port.** The app talks to the core over a private pipe (stdin/stdout).
+- **Only the Coffee Filter extension can reach it from Chrome.** Chrome starts Coffee Filter's helper only for the one extension ID it's registered for, and the helper checks that ID again. The helper talks to the running core over a Windows pipe only your account can open, from this PC only, and each side checks the other is Coffee Filter's own program from its install folder. It accepts four requests (status, on/off, exclude, stop excluding) and nothing else. No network port is opened, and web pages can't use it.
 - **Real certificates are still checked.** The proxy verifies every site with Windows' own certificate check, exactly like your browser would (work or custom roots included). Sites with bad certificates fail instead of being silently trusted.
 - **Sites see a browser, not a bot.** Coffee Filter connects to sites with BoringSSL (Chrome's own TLS library) set up the way Chrome sets it, so bot protection (Akamai, DataDome, Cloudflare) sees the same TLS fingerprint it would without Coffee Filter, instead of blocking the page or resetting the connection. Zen does the same.
 - **Excluded apps are never decrypted or filtered.** Add a program (`.exe`) or an installed Microsoft Store app under **Exclusions**, and every connection it makes passes through untouched. Coffee Filter asks Windows which program owns each new connection (only while the list isn't empty), and matches Store apps by package family name, so an exclusion survives app updates.

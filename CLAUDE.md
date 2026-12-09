@@ -23,6 +23,8 @@ The core restores the user's proxy settings on stop, crash, logoff, and shutdown
 - `core/src/cosmetic.rs`, `generic.js` — page injection, CSP nonces (and `connect-src` for the generic-rules address), AdGuard syntax, scriptlet library (SHA-256 pinned), generic class/id hiding
 - `core/src/userscripts.rs`, `userscripts.js` — Tampermonkey-style scripts and the install page
 - `core/src/apps.rs` — excluded apps: which program owns a connection (TCP table)
+- `core/src/extension.rs` — Chrome extension link: helper mode (Chrome starts the core with the extension's origin; `main` checks this before starting anything), message framing, the four `Request`s, root domains (`psl`), Chrome registration (`chrome-host.json` and the `HKCU` key, installed app only)
+- `core/src/pipe.rs` — the private pipe between the helper and the running core: user-only DACL, local only, first instance or nothing, both sides check the other is the same exe
 - `core/src/sysproxy.rs` — PAC script, `SYSTEM_HOSTS` (Windows Update/Store, always direct), proxy backup and restore
 - `core/src/pressure.rs` — efficiency mode off, below-normal parsing, low-memory handling
 - `core/src/problems.rs`, `config.rs` — connection problems, settings (`config.json`), atomic writes
@@ -39,6 +41,7 @@ The core restores the user's proxy settings on stop, crash, logoff, and shutdown
 - `app/ClickCard.cs`, `TrayMenu.cs` (right-click menu), `AppSettings.cs`, `Program.cs`, `Package.appxmanifest`
 - `tests/CoffeeFilter.Tests/` — app-to-core tests against the real core exe in a temp profile
 - `tests/CoffeeFilter.UITests/` — FlaUI UI tests that drive the **installed** app
+- `extension/` — the Chrome extension (Manifest V3; `nativeMessaging`, `activeTab`, `tabs`): popup, options (auto reload, in `localStorage`), and a background worker that sets each tab's toolbar icon (brown while filtering, the same icon in white while blocking is off or the site is excluded; `icons/off-*.png`) on tab switch, page load, and window focus, reusing the last answer for the same site
 - `scripts/` — build, install, test, release, Store package (see below)
 - `.github/workflows/store.yml` — sends each GitHub release to the Microsoft Store
 
@@ -81,7 +84,7 @@ In order, stopping at the first failure:
 
 For performance work, run `cargo bench` in `core/` before and after a change (not part of `test.ps1`; nothing is uploaded).
 
-UI tests open pages, groups, and dialogs and cancel them. One test (`ExcludingAStoreAppListsItAndDeleteRemovesIt`) excludes a Store app the user hasn't excluded and deletes it again, undoing in `finally` and failing loudly if it can't. Launching the app also turns blocking on if it was on last time. `AppFixture` turns on **Show tray icon** and **Use tray flyout** for the run if the owner turned them off, and off again at the end. They need a few Store apps installed.
+UI tests open pages, groups, and dialogs and cancel them. One test (`ExcludingAStoreAppListsItAndDeleteRemovesIt`) excludes a Store app the user hasn't excluded and deletes it again, undoing in `finally` and failing loudly if it can't. `TheIconComesBackAfterExplorerRestarts` restarts Explorer (open File Explorer windows close). `TheAppFollowsBlockingChangedFromTheExtension` flips blocking through the Chrome helper and puts it back. Launching the app also turns blocking on if it was on last time. `AppFixture` turns on **Show tray icon** and **Use tray flyout** for the run if the owner turned them off, and off again at the end. They need a few Store apps installed.
 
 Every change gets a test that would have caught it: a core unit test for logic, an app-to-core test for command behavior, a UI test for anything on screen.
 
@@ -146,6 +149,7 @@ Each of these cost real time; don't relearn them.
 - **Name every control for screen readers.** Header buttons inside a `SettingsCard` inherit the card's name ("Add app" read as "Excluded apps"); set `AutomationProperties.Name`. The UI test `EveryButtonAndSwitchHasASpokenName` checks this.
 - **`GetDpiForWindow` says 100% before a window is shown.** Use the monitor's DPI (`Scale()` in `MainWindow`).
 - **Tray icon from a ready `System.Drawing.Icon`**, not `IconSource`: the library converts `IconSource` in the background and the tray icon sometimes appeared blank.
+- **Explorer restarting leaves the tray icon blank.** H.NotifyIcon adds it back without its image. The hidden `Shortcuts` window hears `TaskbarCreated` and the app sets the image again a second later (`App.OnTaskbarCreated`). `TrayTests` restarts Explorer and checks the icon isn't blank.
 - **Never set the tray icon's `Visibility`.** H.NotifyIcon's callback for it unboxes the value in a way Native AOT rejects ("Specified cast is not valid"), so the icon couldn't be turned off. Use `TrayIcon.Show()`/`Hide()` (`App.SetTrayVisible`). `TrayTests` checks it really hides.
 - **Activation args belong to the launching process.** Read `AppActivationArguments.Data` immediately in the `Activated` handler; after the second instance exits it throws RPC errors.
 - **The packaged app needs every logo size** (`Square44x44Logo.targetsize-*`, `_altform-unplated`, `_altform-lightunplated`, `scale-*` for every tile). Without them the taskbar, Start, and Task Manager show a generic icon. Sources are in `app\Assets\source\` (not packaged).
@@ -179,4 +183,5 @@ Keep these true; the reviews checked each one.
 - Lists, userscripts, and `@require` files are `https://` only, including after redirects. The scriptlet library is pinned by SHA-256.
 - Anything a web page can trigger (`coffee-filter://install`, `coffee-filter://exclude`) needs the browser's prompt and the app's dialog, with no default button and Add/Exclude disabled for a second. Links never start the certificate UAC prompt. Site names from links must look like site names (with a dot).
 - Injected code is escaped so it can't close its `<script>` (`escape_script`), and CSP nonces are added only where inline code is blocked.
+- The Chrome helper answers only `extension::ORIGIN`, accepts only the four `Request`s (`deny_unknown_fields`, 4 KB cap), and talks only over `pipe.rs`: the pipe's DACL holds the user's SID alone, remote clients are refused, the first instance must be ours, and each side checks the other's exe path. No port, no secret in the extension.
 - No secrets in the repo: no certificates, keys, or `.cer` files are ever committed (`.gitignore` covers them).

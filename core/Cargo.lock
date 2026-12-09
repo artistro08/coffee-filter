@@ -523,6 +523,7 @@ dependencies = [
  "hudsucker",
  "hyper-boring",
  "hyper-util",
+ "psl",
  "regex",
  "reqwest",
  "rustls-platform-verifier",

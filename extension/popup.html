@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Coffee Filter</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <main>
+        <!-- Header -->
+        <header>
+            <img src="icons/32.png" alt="" width="20" height="20">
+            <h1>Coffee Filter</h1>
+        </header>
+
+        <!-- Ad Blocking Switch -->
+        <label class="row">
+            <span>Ad blocking</span>
+            <input id="blocking" type="checkbox" role="switch" disabled>
+        </label>
+
+        <!-- This Site -->
+        <p id="site" class="site-name"></p>
+        <p id="address" class="site is-hidden"></p>
+        <button id="exclude" type="button" disabled>
+            Exclude this site
+        </button>
+        <button id="exclude-only" class="secondary is-hidden" type="button">
+            Exclude only this subdomain
+        </button>
+
+        <!-- Reload After A Change -->
+        <button id="reload" class="secondary is-hidden" type="button">
+            Reload this page to see the change
+        </button>
+
+        <!-- Messages -->
+        <p id="message" class="message" role="status" aria-live="polite"></p>
+    </main>
+    <script src="icon.js"></script>
+    <script src="popup.js"></script>
+</body>
+</html>

@@ -24,6 +24,8 @@ public partial class App : Application
     private TrayMenu? _trayMenu;
     private FlyoutWindow? _flyout;
     private DispatcherQueueTimer? _releaseTimer;
+    private DispatcherQueueTimer? _taskbarTimer;
+    private int _taskbarTicks;
     private bool _running;
     private bool _quitting;
     // Opened by a web page's link or at sign-in: no automatic certificate setup (a site must never
@@ -109,6 +111,7 @@ public partial class App : Application
         Shortcuts                 = new Shortcuts();
         Shortcuts.Pressed        += OnShortcut;
         Shortcuts.SessionEnding  += OnSessionEnding;
+        Shortcuts.TaskbarCreated += OnTaskbarCreated;
         Shortcuts.Apply(Settings);
 
         // Opens in the tray with no window, unless a link asked for a page, you turned on Show
@@ -169,6 +172,7 @@ public partial class App : Application
         {
             core = new CoreClient(() => _dispatcher?.TryEnqueue(() => OnCoreExited(core!)));
             core.ProblemFound += problem => _dispatcher?.TryEnqueue(() => OnProblemFound(problem));
+            core.Changed      += reply => _dispatcher?.TryEnqueue(() => OnExtensionChanged(reply));
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -301,8 +305,7 @@ public partial class App : Application
             // Remember on/off for the next launch (Quit stops blocking without changing it)
             if (reply.Ok && cmd is "start" or "stop")
             {
-                Settings.BlockingEnabled = cmd == "start";
-                Settings.Save();
+                RememberBlocking(cmd == "start");
             }
             Publish(reply, showErrors, lists);
             return reply;
@@ -337,6 +340,24 @@ public partial class App : Application
     // =========================================================================
     // NOTIFICATIONS
     // =========================================================================
+
+    /// <summary>
+    /// The Chrome extension changed something: remember on/off like the tray switch does, and
+    /// show the new state everywhere.
+    /// </summary>
+    private void OnExtensionChanged(CoreReply reply)
+    {
+        if (reply.Status is not { } status) { return; }
+        RememberBlocking(status.Running);
+        Publish(reply, showErrors: false, lists: true);
+    }
+
+    private void RememberBlocking(bool on)
+    {
+        if (Settings.BlockingEnabled == on) { return; }
+        Settings.BlockingEnabled = on;
+        Settings.Save();
+    }
 
     /// <summary>
     /// A host just started having connection problems; an open window shows it right away.
@@ -713,6 +734,31 @@ public partial class App : Application
         {
             _tray!.TrayIcon.Hide();
         }
+    }
+
+    /// <summary>
+    /// Explorer restarted. The tray library adds the icon back but without its image, so set the
+    /// image again once it has: each second for three seconds, since the order the two hear the
+    /// restart isn't fixed and a busy Explorer can be slow.
+    /// </summary>
+    private void OnTaskbarCreated()
+    {
+        if (_taskbarTimer is null)
+        {
+            _taskbarTimer             = _dispatcher!.CreateTimer();
+            _taskbarTimer.Interval    = TimeSpan.FromSeconds(1);
+            _taskbarTimer.IsRepeating = true;
+            _taskbarTimer.Tick       += (timer, _) =>
+            {
+                UpdateTrayIcon();
+                if (++_taskbarTicks >= 3)
+                {
+                    timer.Stop();
+                }
+            };
+        }
+        _taskbarTicks = 0;
+        _taskbarTimer.Start();
     }
 
     /// <summary>
