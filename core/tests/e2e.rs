@@ -11,7 +11,8 @@
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     thread,
@@ -184,15 +185,150 @@ fn chrome_dom_with(url: &str, explicit_proxy: bool) -> Option<String> {
         return None;
     }
     let profile = std::env::temp_dir().join(format!("coffee-filter-e2e-chrome-{}", std::process::id()));
-    let out = Command::new(chrome)
-        .args(["--headless=new", "--no-first-run", "--virtual-time-budget=5000"])
+    let _ = fs::remove_dir_all(&profile);
+    // Chrome 159 stopped printing `--dump-dom` on Windows, so the page is read over Chrome's DevTools port
+    let mut child = Command::new(chrome)
+        .args(["--headless", "--no-first-run", "--remote-debugging-port=0"])
         .arg(format!("--user-data-dir={}", profile.display()))
         .args(explicit_proxy.then(|| format!("--proxy-server=127.0.0.1:{PORT}")))
-        .args(["--dump-dom", url])
+        .arg(url)
+        .spawn()
+        .expect("start Chrome");
+
+    // Chrome writes its port and browser address here once it's listening
+    let active = (0..300)
+        .find_map(|_| {
+            thread::sleep(Duration::from_millis(100));
+            fs::read_to_string(profile.join("DevToolsActivePort")).ok().filter(|s| s.lines().count() >= 2)
+        })
+        .expect("Chrome's DevTools port");
+    let mut lines = active.lines();
+    let (port, browser) = (lines.next().unwrap().to_string(), lines.next().unwrap().to_string());
+
+    let list = Command::new(PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\curl.exe"))
+        .args(["-s", "--noproxy", "*", &format!("http://127.0.0.1:{port}/json/list")])
         .output()
+        .unwrap();
+    let targets: Value = serde_json::from_slice(&list.stdout).expect("DevTools targets");
+    let id = targets
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["type"] == "page" && !t["url"].as_str().unwrap_or("").starts_with("chrome"))
+        .and_then(|t| t["id"].as_str())
+        .expect("the page's DevTools target")
+        .to_string();
+
+    // Wait for the page to load, then give its scripts a few seconds, like --virtual-time-budget did
+    let mut page = DevTools::connect(&port, &format!("/devtools/page/{id}")).expect("DevTools connection");
+    for _ in 0..300 {
+        let loaded = page.evaluate("document.readyState === 'complete' && location.href !== 'about:blank' ? 'yes' : 'no'");
+        if loaded.as_deref() == Some("yes") {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    thread::sleep(Duration::from_secs(3));
+    let dom = page.evaluate("document.documentElement.outerHTML").expect("the page's DOM");
+
+    // Close Chrome, then its profile
+    if let Some(mut b) = DevTools::connect(&port, &browser) {
+        let _ = b.call("Browser.close", json!({}));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    for _ in 0..40 {
+        if fs::remove_dir_all(&profile).is_ok() || !profile.exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    Some(dom)
+}
+
+/// The smallest DevTools client the test needs: one WebSocket, JSON calls answered by id.
+struct DevTools {
+    stream: TcpStream,
+    next:   u64,
+}
+
+impl DevTools {
+    fn connect(port: &str, path: &str) -> Option<Self> {
+        let mut stream = TcpStream::connect(("127.0.0.1", port.parse::<u16>().ok()?)).ok()?;
+        stream.set_read_timeout(Some(Duration::from_secs(30))).ok()?;
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        )
         .ok()?;
-    let _ = fs::remove_dir_all(&profile);
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).ok()?;
+            head.push(byte[0]);
+        }
+        head.starts_with(b"HTTP/1.1 101").then_some(Self { stream, next: 0 })
+    }
+
+    fn evaluate(&mut self, expression: &str) -> Option<String> {
+        let result = self.call("Runtime.evaluate", json!({ "expression": expression, "returnByValue": true }))?;
+        result["result"]["value"].as_str().map(String::from)
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Option<Value> {
+        self.next += 1;
+        let id   = self.next;
+        let text = json!({ "id": id, "method": method, "params": params }).to_string().into_bytes();
+
+        // One masked text frame; an all-zero mask leaves the bytes as they are
+        let mut frame = vec![0x81u8];
+        match text.len() {
+            n if n < 126 => frame.push(0x80 | n as u8),
+            n if n < 65536 => {
+                frame.push(0x80 | 126);
+                frame.extend((n as u16).to_be_bytes());
+            }
+            n => {
+                frame.push(0x80 | 127);
+                frame.extend((n as u64).to_be_bytes());
+            }
+        }
+        frame.extend([0u8; 4]);
+        frame.extend(&text);
+        self.stream.write_all(&frame).ok()?;
+
+        // Skip events until our answer arrives
+        loop {
+            let reply: Value = serde_json::from_slice(&self.read_message()?).ok()?;
+            if reply["id"] == id {
+                return Some(reply["result"].clone());
+            }
+        }
+    }
+
+    fn read_message(&mut self) -> Option<Vec<u8>> {
+        let mut message = Vec::new();
+        loop {
+            let mut head = [0u8; 2];
+            self.stream.read_exact(&mut head).ok()?;
+            let mut len = (head[1] & 0x7f) as u64;
+            if len == 126 {
+                let mut b = [0u8; 2];
+                self.stream.read_exact(&mut b).ok()?;
+                len = u16::from_be_bytes(b) as u64;
+            } else if len == 127 {
+                let mut b = [0u8; 8];
+                self.stream.read_exact(&mut b).ok()?;
+                len = u64::from_be_bytes(b);
+            }
+            let mut payload = vec![0u8; len as usize];
+            self.stream.read_exact(&mut payload).ok()?;
+            message.extend(payload);
+            if head[0] & 0x80 != 0 {
+                return Some(message);
+            }
+        }
+    }
 }
 
 /// Temp profile with this PC's CA, a one-rule test list, and its own port.
