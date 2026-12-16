@@ -85,6 +85,8 @@ enum Command {
     LogStop,
     /// Turn the detailed log (debug.log) on or off.
     SetDetailedLog { enabled: bool },
+    /// Filter this PC's own sites, or leave them alone (the default).
+    SetFilterLocalhost { enabled: bool },
 }
 
 struct App {
@@ -167,6 +169,7 @@ impl App {
             "port":           self.config.port,
             "problems":       self.shared.problems.list(),
             "detailed_log":   self.config.detailed_log,
+            "filter_localhost": self.config.filter_localhost,
         });
         if !brief {
             status["exclusions"]    = json!(self.config.exclusions);
@@ -333,15 +336,22 @@ impl App {
             }
         });
 
-        let pac_path = sysproxy::new_pac_path();
-        *self.shared.pac.write().unwrap() = filter::Pac { path: pac_path.clone(), script: sysproxy::pac_script(self.config.port) };
         self.running = Some((tx, handle));
-        if let Err(e) = sysproxy::enable(self.config.port, &pac_path) {
+        if let Err(e) = self.publish_pac() {
             // Don't leave a proxy running (and the port taken) that Windows isn't using
             let _ = self.stop().await;
             return Err(format!("Couldn't change the Windows proxy setting: {e}"));
         }
         Ok(())
+    }
+
+    /// Serve a new PAC script and point Windows at it. A new address each time, since Windows
+    /// keeps using a PAC script it already read from the same one.
+    fn publish_pac(&self) -> std::io::Result<()> {
+        let pac_path = sysproxy::new_pac_path();
+        let script   = sysproxy::pac_script(self.config.port, self.config.filter_localhost);
+        *self.shared.pac.write().unwrap() = filter::Pac { path: pac_path.clone(), script };
+        sysproxy::enable(self.config.port, &pac_path)
     }
 
     async fn stop(&mut self) -> Result<(), String> {
@@ -449,6 +459,15 @@ impl App {
                 self.shared.trace.set(enabled);
                 // Rules that couldn't be used were only noted while the log was on
                 self.shared.prune.read().unwrap().log_dropped(&self.shared.trace);
+                Ok(())
+            }
+            Command::SetFilterLocalhost { enabled } => {
+                self.config.filter_localhost = enabled;
+                self.save()?;
+                self.shared.filter_localhost.store(enabled, Ordering::Relaxed);
+                if self.running.is_some() {
+                    self.publish_pac().map_err(|e| format!("Couldn't change the Windows proxy setting: {e}"))?;
+                }
                 Ok(())
             }
             Command::AddUserscript { url } => {
@@ -568,6 +587,7 @@ async fn run_core() {
         pac:          Default::default(),
         generic_path: cosmetic::new_generic_path(),
         exclusions:   RwLock::new(config.exclusions.clone()),
+        filter_localhost: config.filter_localhost.into(),
         userscripts:  RwLock::new(Arc::new(scripts)),
         blocked:      Default::default(),
         allowed:      Default::default(),
@@ -669,6 +689,10 @@ mod tests {
         assert!(matches!(
             serde_json::from_str(r#"{"cmd":"set_detailed_log","enabled":true}"#),
             Ok(Command::SetDetailedLog { enabled: true })
+        ));
+        assert!(matches!(
+            serde_json::from_str(r#"{"cmd":"set_filter_localhost","enabled":true}"#),
+            Ok(Command::SetFilterLocalhost { enabled: true })
         ));
         assert!(matches!(
             serde_json::from_str(r#"{"cmd":"add_list","name":"a","url":"https://a"}"#),

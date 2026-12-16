@@ -57,6 +57,9 @@ pub struct Config {
     /// Write the detailed log (debug.log) for tracking down problems.
     #[serde(default)]
     pub detailed_log: bool,
+    /// Filter this PC's own sites (`localhost`, `*.test`) instead of leaving them alone.
+    #[serde(default)]
+    pub filter_localhost: bool,
 }
 
 impl Default for Config {
@@ -69,6 +72,7 @@ impl Default for Config {
             userscripts: vec![],
             excluded_apps: vec![],
             detailed_log: false,
+            filter_localhost: false,
         }
     }
 }

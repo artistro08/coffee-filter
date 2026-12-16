@@ -78,8 +78,21 @@ pub fn is_private_host(host: &str) -> bool {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return is_private_ip(ip);
     }
-    let ends_with = |suffix: &str| host.len() >= suffix.len() && host.as_bytes()[host.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes());
-    host.eq_ignore_ascii_case("localhost") || sysproxy::LOCAL_SUFFIXES.iter().any(|s| ends_with(s)) || !host.contains('.')
+    host.eq_ignore_ascii_case("localhost") || sysproxy::LOCAL_SUFFIXES.iter().any(|s| ends_with(host, s)) || !host.contains('.')
+}
+
+/// This PC itself: loopback addresses, `localhost`, and local development names. What the
+/// Filter localhost setting covers; the home network is never filtered.
+pub fn is_this_pc(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return ip.to_canonical().is_loopback();
+    }
+    host.eq_ignore_ascii_case("localhost") || sysproxy::THIS_PC_SUFFIXES.iter().any(|s| ends_with(host, s))
+}
+
+fn ends_with(host: &str, suffix: &str) -> bool {
+    host.len() >= suffix.len() && host.as_bytes()[host.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
 }
 
 pub fn is_private_ip(ip: IpAddr) -> bool {
@@ -174,11 +187,21 @@ mod tests {
     }
 
     #[test]
+    fn this_pc_is_loopback_and_local_dev_names_only() {
+        for host in ["localhost", "LocalHost", "app.localhost", "n8n.test", "My-Site.TEST", "127.0.0.1", "127.5.5.5", "[::1]", "[::ffff:127.0.0.1]"] {
+            assert!(is_this_pc(host), "{host}");
+        }
+        for host in ["nas.local", "router", "192.168.1.10", "10.0.0.5", "host.docker.internal", "reddit.com", "test.com", "[fd00::1]"] {
+            assert!(!is_this_pc(host), "{host}");
+        }
+    }
+
+    #[test]
     fn home_network_hosts_are_never_decrypted() {
-        for host in ["192.168.1.10", "10.0.0.5", "172.20.1.1", "169.254.1.1", "127.0.0.1", "[::1]", "[fd00::1]", "[::ffff:127.0.0.1]", "100.100.1.2", "0.0.0.0", "nas.local", "router", "dock.lan", "app.localhost", "NAS.Local", "LOCALHOST", "Printer.HOME.ARPA"] {
+        for host in ["192.168.1.10", "10.0.0.5", "172.20.1.1", "169.254.1.1", "127.0.0.1", "[::1]", "[fd00::1]", "[::ffff:127.0.0.1]", "100.100.1.2", "0.0.0.0", "nas.local", "router", "dock.lan", "app.localhost", "NAS.Local", "LOCALHOST", "Printer.HOME.ARPA", "n8n.test", "My-Site.TEST", "host.docker.internal"] {
             assert!(is_private_host(host), "{host}");
         }
-        for host in ["reddit.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "[2606:4700::1]", "[::ffff:8.8.8.8]", "local.com", "Reddit.COM"] {
+        for host in ["reddit.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "[2606:4700::1]", "[::ffff:8.8.8.8]", "local.com", "Reddit.COM", "test.com", "latest.com", "internal.io"] {
             assert!(!is_private_host(host), "{host}");
         }
     }

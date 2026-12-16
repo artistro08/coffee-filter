@@ -1,6 +1,7 @@
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Tools;
+using System.Text.Json;
 
 namespace CoffeeFilter.UITests;
 
@@ -20,7 +21,7 @@ public sealed class WindowTests(AppFixture app)
     {
         var sections = new (string Section, string[] Shown, string Hidden)[]
         {
-            ("General", ["Protection", "Ad blocking", "Certificate", "Connection problems", "Exclusions", "Excluded sites", "Excluded apps", "App", "Show tray icon", "Tray icon shows blocking", "Use tray flyout", "Show window at launch", "Start with Windows", "Detailed logs"], "Update lists"),
+            ("General", ["Protection", "Ad blocking", "Certificate", "Connection problems", "Exclusions", "Excluded sites", "Excluded apps", "Filter localhost", "App", "Show tray icon", "Tray icon shows blocking", "Use tray flyout", "Show window at launch", "Start with Windows", "Detailed logs"], "Update lists"),
             ("Filters", ["Filter lists", "Update lists", "Add a filter list", "Userscripts", "Add a userscript"], "Protection"),
             ("Shortcuts", ["Work anywhere in Windows, even with this window closed.", "Open the tray flyout"], "Protection"),
             ("About", ["Built with"], "Protection"),
@@ -86,6 +87,53 @@ public sealed class WindowTests(AppFixture app)
             }
         }
         Assert.True(Retry.WhileFalse(() => NamesShown() == before, TimeSpan.FromSeconds(3)).Success, "the sidebar wasn't put back");
+    }
+
+    [Fact]
+    public void FilterLocalhostIsSavedAndChangesTheProxySettings()
+    {
+        app.GoHome();
+        var toggle = Retry.WhileNull(() => app.Window.FindAllDescendants(c => c.ByName("Filter localhost")).FirstOrDefault(e => e.Patterns.Toggle.IsSupported), TimeSpan.FromSeconds(5)).Result
+            ?? throw new InvalidOperationException("No Filter localhost switch.");
+        var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CoffeeFilter", "config.json");
+        bool Saved()
+        {
+            using var json = JsonDocument.Parse(File.ReadAllText(config));
+            return json.RootElement.TryGetProperty("filter_localhost", out var on) && on.GetBoolean();
+        }
+        // While blocking is on, Windows is pointed at a PAC script that sends this PC's sites to the proxy
+        static string? Pac()
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
+            return key?.GetValue("AutoConfigURL") as string;
+        }
+        static bool PacFiltersThisPc(string url)
+        {
+            using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+            return http.GetStringAsync(url).GetAwaiter().GetResult().Contains("return web ? \"PROXY");
+        }
+        var before = toggle.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On;
+        Assert.Equal(before, Saved());
+        var pacBefore = Pac();
+        try
+        {
+            toggle.Patterns.Toggle.Pattern.Toggle();
+            Assert.True(Retry.WhileFalse(() => Saved() != before, TimeSpan.FromSeconds(3)).Success, "the switch wasn't saved");
+            if (pacBefore?.StartsWith("http://127.0.0.1:") == true)
+            {
+                Assert.True(Retry.WhileFalse(() => Pac() is { } now && now != pacBefore, TimeSpan.FromSeconds(3)).Success, "Windows wasn't pointed at a new PAC script");
+                Assert.Equal(!before, PacFiltersThisPc(Pac()!));
+            }
+        }
+        finally
+        {
+            // Back the way it was
+            if ((toggle.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On) != before)
+            {
+                toggle.Patterns.Toggle.Pattern.Toggle();
+            }
+        }
+        Assert.True(Retry.WhileFalse(() => Saved() == before, TimeSpan.FromSeconds(3)).Success, "the switch wasn't put back");
     }
 
     [Fact]

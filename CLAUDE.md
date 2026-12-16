@@ -168,6 +168,7 @@ Each of these cost real time; don't relearn them.
 - **`certutil -user -delstore` shows a confirmation dialog** that hung the core when run hidden. Removal runs one elevated `certutil -delstore Root` (machine store only), and every elevated step has a time limit.
 - **Never decrypt private or local addresses**, and refuse public names that resolve to them (DNS rebinding): `PublicOnly` resolver, `resolve_public` for tunnels, `points_local` for WebSockets.
 - **Excluded apps** are found from the TCP table (`apps.rs`): match only established rows, cache briefly.
+- **Chrome never sends `localhost`, `*.localhost`, or `127.0.0.1` to a proxy**, PAC or not (its implicit bypass rules; `<-loopback>` only works for manual proxies). **Filter localhost** (`net::is_this_pc`, `sysproxy::THIS_PC_SUFFIXES`) therefore really filters named local sites like Herd's `*.test`. Toggling it while running serves a new PAC at a new path (`App::publish_pac`), since Windows keeps a PAC it already read.
 
 ### Editing Files Here
 

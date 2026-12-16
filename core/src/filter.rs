@@ -5,7 +5,7 @@ use crate::{
     config::ExcludedApp,
     cosmetic,
     log::{Log, Trace, error_chain, without_query},
-    net::{bad_gateway, is_private_host, is_private_ip, on_domain_list},
+    net::{bad_gateway, is_private_host, is_private_ip, is_this_pc, on_domain_list},
     problems, prune, sysproxy, userscripts,
 };
 use adblock::{Engine, request::Request as AdRequest};
@@ -16,7 +16,7 @@ use hudsucker::{
 };
 use std::{
     net::SocketAddr,
-    sync::{Arc, RwLock, atomic::{AtomicU64, Ordering}},
+    sync::{Arc, RwLock, atomic::{AtomicBool, AtomicU64, Ordering}},
     time::Duration,
 };
 
@@ -30,6 +30,8 @@ pub struct Shared {
     /// Same-site path the page script asks for generic rules on, random per run.
     pub generic_path: String,
     pub exclusions:   RwLock<Vec<String>>,
+    /// Filter localhost: this PC's own sites are filtered instead of left alone.
+    pub filter_localhost: AtomicBool,
     pub userscripts:  RwLock<Arc<Vec<userscripts::Script>>>,
     pub blocked:      AtomicU64,
     pub allowed:      AtomicU64,
@@ -57,6 +59,7 @@ impl Shared {
             pac:          Default::default(),
             generic_path: "/.coffee-filter-test/generic".into(),
             exclusions:   Default::default(),
+            filter_localhost: Default::default(),
             userscripts:  Default::default(),
             blocked:      Default::default(),
             allowed:      Default::default(),
@@ -339,7 +342,7 @@ impl Blocker {
     /// decrypted: private hosts, Windows' update and Store servers, Zen's never-decrypted sites,
     /// sites an app refused the certificate for, and your exclusions.
     fn tunnel_reason(&self, host: &str) -> Option<&'static str> {
-        if is_private_host(host) {
+        if is_private_host(host) && !(self.shared.filter_localhost.load(Ordering::Relaxed) && is_this_pc(host)) {
             Some("private address")
         } else if on_domain_list(&sysproxy::SYSTEM_HOSTS, host) {
             Some("Windows Update or Store")
@@ -604,6 +607,22 @@ impl HttpHandler for Blocker {
 mod tests {
     use super::*;
     use adblock::lists::{FilterSet, ParseOptions};
+
+    #[test]
+    fn filter_localhost_decrypts_this_pc_but_never_the_home_network() {
+        let shared  = Arc::new(Shared::for_tests());
+        let blocker = Blocker::new(shared.clone());
+        for host in ["n8n.test", "app.localhost", "nas.local", "192.168.1.1"] {
+            assert_eq!(blocker.tunnel_reason(host), Some("private address"), "{host} untouched while off");
+        }
+        shared.filter_localhost.store(true, Ordering::Relaxed);
+        for host in ["n8n.test", "app.localhost", "localhost"] {
+            assert_eq!(blocker.tunnel_reason(host), None, "{host} filtered while on");
+        }
+        for host in ["nas.local", "192.168.1.1", "host.docker.internal"] {
+            assert_eq!(blocker.tunnel_reason(host), Some("private address"), "{host} untouched while on");
+        }
+    }
 
     #[test]
     fn resource_type_rules_respect_sec_fetch_dest() {

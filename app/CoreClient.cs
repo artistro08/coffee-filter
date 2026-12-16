@@ -103,6 +103,11 @@ public class CoreStatus
     public bool DetailedLog { get; set; }
 
     /// <summary>
+    /// Whether this PC's own sites (<c>localhost</c>, <c>*.test</c>) are filtered instead of left alone.
+    /// </summary>
+    public bool FilterLocalhost { get; set; }
+
+    /// <summary>
     /// A brief status (<c>status</c> with <c>brief: true</c>) leaves out the filter lists,
     /// exclusions, excluded apps, and userscripts; left out isn't empty, so this carries over the
     /// ones from the last full reply. Counters, on/off state, and problems are always sent.

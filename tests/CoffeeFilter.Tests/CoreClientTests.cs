@@ -128,6 +128,22 @@ public sealed class CoreClientTests : IDisposable
     }
 
     [Fact]
+    public async Task FilterLocalhostIsOffByDefaultTurnsOnAndIsSaved()
+    {
+        var ready = await _core.WaitReadyAsync();
+        Assert.False(ready.Status!.FilterLocalhost);
+
+        var on = await _core.SendAsync("set_filter_localhost", new JsonObject { ["enabled"] = true });
+        Assert.True(on.Ok, on.Error);
+        Assert.True(on.Status!.FilterLocalhost);
+        var saved = File.ReadAllText(Path.Combine(_profile, "CoffeeFilter", "config.json"));
+        Assert.Contains("\"filter_localhost\":true", saved.Replace(" ", ""));
+
+        var off = await _core.SendAsync("set_filter_localhost", new JsonObject { ["enabled"] = false });
+        Assert.False(off.Status!.FilterLocalhost);
+    }
+
+    [Fact]
     public async Task ExclusionsAreCleanedAndSaved()
     {
         await _core.WaitReadyAsync();

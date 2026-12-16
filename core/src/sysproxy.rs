@@ -23,8 +23,13 @@ use winreg::{RegKey, enums::*};
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
 /// Name endings that mean "this PC or the home network". Shared with the proxy's own
-/// never-decrypt check so the two can't drift apart.
-pub const LOCAL_SUFFIXES: [&str; 4] = [".local", ".lan", ".home.arpa", ".localhost"];
+/// never-decrypt check so the two can't drift apart. `.test` (Laravel Herd, Valet) and
+/// `.internal` (Docker) are reserved and never public, so treating them as local can't be used
+/// to reach this PC from a web page.
+pub const LOCAL_SUFFIXES: [&str; 6] = [".local", ".lan", ".home.arpa", ".localhost", ".test", ".internal"];
+
+/// The local endings that mean this PC itself, filtered when Filter localhost is on.
+pub const THIS_PC_SUFFIXES: [&str; 2] = [".localhost", ".test"];
 
 /// Windows' own update and Microsoft Store servers (and their subdomains). Windows Update
 /// downloads Store apps and updates using your proxy setting, and refuses any connection it
@@ -80,20 +85,32 @@ pub fn never_decrypted() -> &'static [&'static str] {
 /// Web traffic falls back to DIRECT when the proxy can't be reached. Microsoft Store apps
 /// (the Store itself, Xbox, Photos, ...) run sandboxed and Windows won't let them connect
 /// to 127.0.0.1 at all; without the fallback they'd have no internet while blocking is on.
-pub fn pac_script(port: u16) -> String {
+///
+/// With `filter_localhost`, this PC's names go to the proxy too. Browsers skip the proxy for
+/// `localhost` and `127.0.0.1` whatever this says, so in practice that's the `.test` sites.
+pub fn pac_script(port: u16, filter_localhost: bool) -> String {
     let suffixes: String = LOCAL_SUFFIXES
         .iter()
         .map(|s| format!(" || dnsDomainIs(host, \"{s}\")"))
         .chain(SYSTEM_HOSTS.iter().map(|h| format!(" || host === \"{h}\" || dnsDomainIs(host, \".{h}\")")))
         .collect();
     // The site or anything below it; not look-alikes ("evilmicrosoft.com")
-    let direct = never_decrypted().iter().map(|h| format!("\"{h}\"")).collect::<Vec<_>>().join(",");
+    let direct  = never_decrypted().iter().map(|h| format!("\"{h}\"")).collect::<Vec<_>>().join(",");
+    let this_pc = if filter_localhost {
+        let names: String = THIS_PC_SUFFIXES.iter().map(|s| format!(" || dnsDomainIs(host, \"{s}\")")).collect();
+        format!(
+            "    if (host === \"localhost\"{names} || (ip && isInNet(host, \"127.0.0.0\", \"255.0.0.0\"))) {{\n        return web ? \"PROXY 127.0.0.1:{port}; DIRECT\" : \"DIRECT\";\n    }}\n"
+        )
+    } else {
+        String::new()
+    };
     format!(
         r#"var direct = [{direct}];
 
 function FindProxyForURL(url, host) {{
-    var ip = /^\d{{1,3}}(\.\d{{1,3}}){{3}}$/.test(host);
-    if (isPlainHostName(host) || host === "localhost" || host.indexOf(":") !== -1{suffixes} ||
+    var ip  = /^\d{{1,3}}(\.\d{{1,3}}){{3}}$/.test(host);
+    var web = url.substring(0, 5) === "http:" || url.substring(0, 6) === "https:";
+{this_pc}    if (isPlainHostName(host) || host === "localhost" || host.indexOf(":") !== -1{suffixes} ||
         (ip && (isInNet(host, "127.0.0.0", "255.0.0.0") || isInNet(host, "10.0.0.0", "255.0.0.0") ||
                 isInNet(host, "172.16.0.0", "255.240.0.0") || isInNet(host, "192.168.0.0", "255.255.0.0") ||
                 isInNet(host, "169.254.0.0", "255.255.0.0") || isInNet(host, "100.64.0.0", "255.192.0.0") ||
@@ -105,7 +122,7 @@ function FindProxyForURL(url, host) {{
             return "DIRECT";
         }}
     }}
-    if (url.substring(0, 5) === "http:" || url.substring(0, 6) === "https:") {{
+    if (web) {{
         return "PROXY 127.0.0.1:{port}; DIRECT";
     }}
     return "DIRECT";
@@ -203,8 +220,17 @@ mod tests {
     }
 
     #[test]
+    fn pac_sends_this_pc_to_the_proxy_only_when_filtering_localhost() {
+        let this_pc = "if (host === \"localhost\" || dnsDomainIs(host, \".localhost\") || dnsDomainIs(host, \".test\") || (ip && isInNet(host, \"127.0.0.0\", \"255.0.0.0\"))) {";
+        assert!(!pac_script(18228, false).contains(this_pc));
+        let pac = pac_script(18228, true);
+        let at  = pac.find(this_pc).expect("this PC goes to the proxy");
+        assert!(at < pac.find("isPlainHostName").unwrap(), "checked before the go-direct rules");
+    }
+
+    #[test]
     fn pac_sends_only_web_traffic_to_the_proxy() {
-        let pac = pac_script(18228);
+        let pac = pac_script(18228, false);
         assert!(pac.contains("PROXY 127.0.0.1:18228; DIRECT"), "sandboxed Store apps can't reach the proxy and need a way out");
         for suffix in LOCAL_SUFFIXES {
             assert!(pac.contains(&format!("dnsDomainIs(host, \"{suffix}\")")));

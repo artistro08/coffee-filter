@@ -4,7 +4,9 @@ A local HTTPS ad blocker for Windows, in the spirit of [Zen](https://github.com/
 
 ## Introduction
 
-When blocking is on, Windows sends web traffic through a proxy running on your own PC (`127.0.0.1:18228`). It does that with a PAC script the proxy serves itself: web traffic (`http`/`https`) goes to the proxy, while this PC, your home network, and every other kind of connection go direct. To read HTTPS traffic, the proxy uses a certificate authority (CA) made just for your PC. Requests matching a filter list get a `403` and never reach the ad server.
+When blocking is on, Windows sends web traffic through a proxy running on your own PC (`127.0.0.1:18228`). It does that with a PAC script the proxy serves itself: web traffic (`http`/`https`) goes to the proxy, while this PC, your home network, and every other kind of connection go direct. That includes local development sites (`*.test` from Laravel Herd or Valet, `*.localhost`, Docker's `*.internal`), so they load the same whether blocking is on or off. Want ads blocked on your own local sites too? Turn on **Filter localhost** under **Exclusions**, like AdGuard's setting of the same name. It covers `*.test` and `*.localhost` sites; your home network stays untouched either way.
+
+> Browsers always load `localhost` and `127.0.0.1` directly, whatever the proxy settings say, so those are never filtered, even with **Filter localhost** on. To read HTTPS traffic, the proxy uses a certificate authority (CA) made just for your PC. Requests matching a filter list get a `403` and never reach the ad server.
 
 Filtering uses [adblock-rust](https://github.com/brave/adblock-rust), the engine inside Brave. Lists are shown in groups like Zen's (Ads, Privacy, Malware, General, Digital wellbeing, Regional, Custom) using each list's `kind` in `config.json`. It comes with 60 lists, 15 of them on (ads, privacy, malware, and general), plus regional and digital wellbeing lists ready to turn on. You can add your own in Adblock Plus or hosts file format (`https://` addresses only, so a list can't be tampered with on the way). Only the lists decide what's filtered; Coffee Filter adds no rules of its own.
 
@@ -92,14 +94,18 @@ Ads still showing somewhere, or a page that won't load? Turn on **Detailed logs*
 - **Real certificates are still checked.** The proxy verifies every site with Windows' own certificate check, exactly like your browser would (work or custom roots included). Sites with bad certificates fail instead of being silently trusted.
 - **Sites see a browser, not a bot.** Coffee Filter connects to sites with BoringSSL (Chrome's own TLS library) set up the way Chrome sets it, so bot protection (Akamai, DataDome, Cloudflare) sees the same TLS fingerprint it would without Coffee Filter, instead of blocking the page or resetting the connection. Zen does the same.
 - **Excluded apps are never decrypted or filtered.** Add a program (`.exe`) or an installed Microsoft Store app under **Exclusions**, and every connection it makes passes through untouched. Coffee Filter asks Windows which program owns each new connection (only while the list isn't empty), and matches Store apps by package family name, so an exclusion survives app updates.
-- **Your home network is never decrypted.** Private and local addresses (`192.168.x.x`, `10.x.x.x`, `*.local`, Tailscale `100.64.x.x`, ...) are tunneled untouched, as are excluded sites. Plain `http://` requests to anything that's never decrypted are left alone too: no blocking, no page changes.
+- **Your home network is never decrypted.** Private and local addresses (`192.168.x.x`, `10.x.x.x`, `*.local`, `*.test`, Tailscale `100.64.x.x`, ...) are tunneled untouched, as are excluded sites. Plain `http://` requests to anything that's never decrypted are left alone too: no blocking, no page changes.
 - **Crash safe.** Your old proxy settings are saved first. They're restored when blocking stops, when the app quits or crashes, when Windows shuts down or you sign out, and otherwise on the next launch. If the core crashes, the app restarts it and turns blocking back on.
 
 > Any tool like this can see your HTTPS traffic. That's how it works. Add banking or work sites to the exclusions if you'd rather they're never touched.
 
 ## Install
 
-Download `CoffeeFilter_<version>_x64.msix` and `CoffeeFilter-signing.cer` from the [latest release](https://github.com/artistro08/coffee-filter/releases/latest).
+Get Coffee Filter from the [Microsoft Store](https://apps.microsoft.com/detail/9MZ4T5BRPCJW). It updates on its own, with no certificate to trust first. Open it and say **Yes** when it asks for admin to install its own certificate. That's it!
+
+### From GitHub
+
+Rather install it yourself? Download `CoffeeFilter_<version>_x64.msix` and `CoffeeFilter-signing.cer` from the [latest release](https://github.com/artistro08/coffee-filter/releases/latest).
 
 1. Trust the signing certificate once, in PowerShell **as administrator**:
 
@@ -109,6 +115,8 @@ Import-Certificate -FilePath .\CoffeeFilter-signing.cer -CertStoreLocation Cert:
 
 2. Double-click the `.msix` and click **Install**.
 3. Open Coffee Filter and say **Yes** when it asks for admin to install its own certificate.
+
+> The Store and GitHub versions are separate apps. Switching to the Store? Uninstall the GitHub one first so you don't run two.
 
 > The package is signed with a certificate made for this project rather than one from a certificate authority, which is why Windows needs step 1. The `.cer` holds no private key, and it's not the certificate Coffee Filter uses to read HTTPS traffic; that one is made on your PC at first launch.
 

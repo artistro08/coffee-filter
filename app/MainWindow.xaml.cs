@@ -155,11 +155,12 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        _updating                = true;
-        BlockingSwitch.IsOn      = s.Running;
-        BlockingSwitch.IsEnabled = s.CertInstalled;
-        DetailedLogSwitch.IsOn   = s.DetailedLog;
-        _updating                = false;
+        _updating                  = true;
+        BlockingSwitch.IsOn        = s.Running;
+        BlockingSwitch.IsEnabled   = s.CertInstalled;
+        DetailedLogSwitch.IsOn     = s.DetailedLog;
+        FilterLocalhostSwitch.IsOn = s.FilterLocalhost;
+        _updating                  = false;
 
         BlockingCard.Description = $"{s.Rules:N0} rules";
         LogSummary.Header        = $"{s.Blocked:N0} blocked · {s.Allowed:N0} allowed";
@@ -520,6 +521,15 @@ public sealed partial class MainWindow : Window
             return;
         }
         await _app.RunAsync("set_detailed_log", new JsonObject { ["enabled"] = DetailedLogSwitch.IsOn });
+    }
+
+    private async void OnFilterLocalhostToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updating)
+        {
+            return;
+        }
+        await _app.RunAsync("set_filter_localhost", new JsonObject { ["enabled"] = FilterLocalhostSwitch.IsOn });
     }
 
     /// <summary>

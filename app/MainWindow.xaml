@@ -167,6 +167,13 @@
                                     </DropDownButton.Flyout>
                                 </DropDownButton>
                             </toolkit:SettingsExpander>
+                            <toolkit:SettingsCard Header="Filter localhost"
+                                                  Description="Block ads on sites running on this PC, like Laravel Herd's .test sites. Off leaves them alone. Browsers always load localhost and 127.0.0.1 directly, so those aren't filtered either way.">
+                                <toolkit:SettingsCard.HeaderIcon>
+                                    <FontIcon Glyph="&#xE977;" />
+                                </toolkit:SettingsCard.HeaderIcon>
+                                <ToggleSwitch x:Name="FilterLocalhostSwitch" AutomationProperties.Name="Filter localhost" Toggled="OnFilterLocalhostToggled" />
+                            </toolkit:SettingsCard>
                             <!-- /Exclusions -->
 
                             <!-- App -->
