@@ -164,7 +164,7 @@ public sealed class TrayTests(AppFixture app)
 
     private static string InstallLocation()
     {
-        var info = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"(Get-AppxPackage Artistro08.CoffeeFilter).InstallLocation\"")
+        var info = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"(Get-AppxPackage Artistro08.CoffeeFilter -Publisher 'CN=Devin Green').InstallLocation\"")
         {
             RedirectStandardOutput = true,
             UseShellExecute        = false,

@@ -19,9 +19,18 @@ public static class Program
         // second, hidden app entry that would start the core directly.
         if (launch.Length > 0 && launch[0].StartsWith("chrome-extension://", StringComparison.Ordinal))
         {
-            var helper = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "coffee-filter-core.exe")) { UseShellExecute = false, CreateNoWindow = true };
+            // .NET hands its own stdin/stdout to the child only when some stream is redirected, so
+            // stderr is (and thrown away); otherwise the core gets a console of its own and hears nothing
+            var helper = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "coffee-filter-core.exe"))
+            {
+                UseShellExecute       = false,
+                CreateNoWindow        = true,
+                RedirectStandardError = true,
+            };
             foreach (var arg in launch) { helper.ArgumentList.Add(arg); }
             using var core = Process.Start(helper)!;
+            core.ErrorDataReceived += (_, _) => { };
+            core.BeginErrorReadLine();
             core.WaitForExit();
             return core.ExitCode;
         }
