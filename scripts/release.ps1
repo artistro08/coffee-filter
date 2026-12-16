@@ -24,6 +24,8 @@ $thumbprint = @($csproj.Project.PropertyGroup.PackageCertificateThumbprint | Whe
 $core       = (Select-String -Path "$root\core\Cargo.toml" -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
 if (-not $full.EndsWith('.0')) { throw "a release's fourth number is 0 (manifest says $full)" }
 if ($core -ne $version) { throw "core\Cargo.toml says $core, the release is $version" }
+# The Store refuses hidden app entries (it calls them headless apps) without a waiver Microsoft grants
+if (Select-String -Path "$root\app\Package.appxmanifest" -Pattern 'AppListEntry="none"' -Quiet) { throw 'the manifest has an AppListEntry="none" app; the Store rejects it' }
 
 # What's released must be what's on GitHub, under a tag that's still free
 Push-Location $root

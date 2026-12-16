@@ -14,7 +14,7 @@ $msix    = "$root\app\AppPackages\CoffeeFilter_${version}_x64_Test\CoffeeFilter_
 if (-not (Test-Path $msix)) { throw "no package for $version; run scripts\build.ps1 first" }
 
 Add-AppxPackage $msix -ForceApplicationShutdown
-$family = (Get-AppxPackage Artistro08.CoffeeFilter).PackageFamilyName
+$family = (Get-AppxPackage Artistro08.CoffeeFilter -Publisher 'CN=Devin Green').PackageFamilyName
 Start-Process "shell:AppsFolder\$family!App"
 
 # Wait for the core to start (up to 30 seconds), then give it a moment to load its filter lists
@@ -22,5 +22,5 @@ $deadline = (Get-Date).AddSeconds(30)
 while (-not (Get-Process coffee-filter-core -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
 if (-not (Get-Process coffee-filter-core -ErrorAction SilentlyContinue)) { throw 'the filter core didn''t start within 30 seconds' }
 Start-Sleep 2
-"installed $((Get-AppxPackage Artistro08.CoffeeFilter).Version)"
+"installed $((Get-AppxPackage Artistro08.CoffeeFilter -Publisher 'CN=Devin Green').Version)"
 Get-Process CoffeeFilter, coffee-filter-core -ErrorAction SilentlyContinue | Select-Object Name, Responding | Format-Table -AutoSize

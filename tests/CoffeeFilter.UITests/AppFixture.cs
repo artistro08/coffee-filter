@@ -136,7 +136,7 @@ public sealed class AppFixture : IDisposable
     /// </summary>
     private static string PackageFamilyName()
     {
-        var info = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"(Get-AppxPackage Artistro08.CoffeeFilter).PackageFamilyName\"")
+        var info = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"(Get-AppxPackage Artistro08.CoffeeFilter -Publisher 'CN=Devin Green').PackageFamilyName\"")
         {
             RedirectStandardOutput = true,
             UseShellExecute        = false,

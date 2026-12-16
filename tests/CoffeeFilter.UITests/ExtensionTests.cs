@@ -18,7 +18,7 @@ public sealed class ExtensionTests(AppFixture app)
     // Same as extension::ORIGIN in the core
     private const string Origin = "chrome-extension://khphkgepnpppobjgbapdeofkblnmimjg/";
 
-    private static readonly string Alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\coffee-filter-core.exe");
+    private static readonly string Alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\coffee-filter.exe");
 
     [Fact]
     public void ChromeRegistrationPointsAtTheAlias()

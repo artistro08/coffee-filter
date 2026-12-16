@@ -41,7 +41,7 @@ finally { Pop-Location }
 if (-not $SkipUi) {
     # The installed app must be the one just built, or the UI tests test old code
     $built     = ([xml](Get-Content "$root\app\Package.appxmanifest")).Package.Identity.Version
-    $installed = (Get-AppxPackage Artistro08.CoffeeFilter).Version
+    $installed = (Get-AppxPackage Artistro08.CoffeeFilter -Publisher 'CN=Devin Green').Version
     if ($installed -ne $built) {
         "FAILED: installed app is $installed but the code is $built; run scripts\build.ps1 and scripts\install.ps1"
         exit 1

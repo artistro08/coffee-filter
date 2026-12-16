@@ -121,7 +121,7 @@ pub fn register() {
         return;
     }
     let (Some(local), Ok(dir)) = (std::env::var_os("LOCALAPPDATA"), crate::config::data_dir()) else { return };
-    let exe      = std::path::Path::new(&local).join(r"Microsoft\WindowsApps\coffee-filter-core.exe");
+    let exe      = std::path::Path::new(&local).join(r"Microsoft\WindowsApps\coffee-filter.exe");
     let file     = dir.join("chrome-host.json");
     let manifest = host_manifest(&exe.to_string_lossy());
     if std::fs::read_to_string(&file).ok().as_deref() != Some(manifest.as_str())

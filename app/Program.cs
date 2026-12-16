@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -11,8 +12,20 @@ namespace CoffeeFilter;
 public static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] launch)
     {
+        // Chrome Extension Helper: Chrome starts the app through its execution alias with the
+        // extension's origin. The core does the work on the same stdin/stdout; the Store refuses a
+        // second, hidden app entry that would start the core directly.
+        if (launch.Length > 0 && launch[0].StartsWith("chrome-extension://", StringComparison.Ordinal))
+        {
+            var helper = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "coffee-filter-core.exe")) { UseShellExecute = false, CreateNoWindow = true };
+            foreach (var arg in launch) { helper.ArgumentList.Add(arg); }
+            using var core = Process.Start(helper)!;
+            core.WaitForExit();
+            return core.ExitCode;
+        }
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         var instance = AppInstance.FindOrRegisterForKey("CoffeeFilter");
